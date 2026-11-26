@@ -345,7 +345,7 @@ export function ScholarRequirement() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
+        <div className="min-w-0 space-y-5 lg:col-span-2">
           {filing.state === 'returned' && (
             <Alert variant="destructive">
               <AlertTriangle className="size-4" />
