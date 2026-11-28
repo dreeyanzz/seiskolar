@@ -1,7 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Breadcrumbs, PageHeader, StatusBadge } from '../components/ui-helpers.tsx'
+import { ConfirmAction } from '../components/ConfirmAction.tsx'
+import { DEMO_TODAY_ISO, isoToLong, longToIso } from '../lib/dates.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -55,7 +57,7 @@ export function CentralBatches() {
 
       <Card>
         <CardHeader className="pb-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:max-w-lg">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-lg">
             <div className="space-y-1.5">
               <Label htmlFor="cb-region">Region</Label>
               <Select value={regionFilter} onValueChange={setRegionFilter}>
@@ -89,7 +91,7 @@ export function CentralBatches() {
         </CardHeader>
 
         <CardContent>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="card-flush overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -169,20 +171,66 @@ export function CentralBatch() {
     returnBatchCentral,
     releaseBatchCentral,
   } = useStore()
+  // Central Office only ever sees batches a Regional Office has sent. Opened without a
+  // batch (from ⌘K, say), it shows the first one waiting, then the latest approved or
+  // released one; never a Regional Office draft. That choice is made once, when the screen
+  // opens: approving or releasing the batch then keeps the screen on it, instead of moving
+  // to the next waiting batch, which may be another region's.
+  const reachedCentral = (b) => ['sent', 'approved', 'released'].includes(b.status)
+  // A batch Central Office returned has been here too: its link ("View" on Release batches)
+  // opens it read-only, with the reason it went back. It is never opened by default.
+  const viewable = (b) => reachedCentral(b) || b.status === 'returned'
+  const [openedWithId] = useState(
+    () =>
+      (
+        data.releaseBatches.find((b) => b.status === 'sent') ||
+        data.releaseBatches.find(reachedCentral)
+      )?.id,
+  )
+  const requestedId = route.params.batchId
+  const requested = requestedId
+    ? data.releaseBatches.find((b) => b.id === requestedId && viewable(b))
+    : undefined
   const batch =
-    data.releaseBatches.find((b) => b.id === route.params.batchId) ||
+    requested ||
+    data.releaseBatches.find((b) => b.id === openedWithId && viewable(b)) ||
     data.releaseBatches.find((b) => b.status === 'sent') ||
+    data.releaseBatches.find(reachedCentral) ||
     data.releaseBatches[0]
+  // A link to a batch Central Office can't see (a Regional Office draft, or no such batch)
+  // goes to "Nothing to show", never to some other batch with its Approve button.
+  useEffect(() => {
+    if (requestedId && !requested) navigate('nothing-found')
+  }, [requestedId, Boolean(requested)])
 
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const [removeReason, setRemoveReason] = useState(
-    'The amount covers five months; this batch covers four.',
-  )
+  // Starts empty each time: a reason typed for one scholar never carries over to another.
+  const [removeReason, setRemoveReason] = useState('')
+  const [removeErr, setRemoveErr] = useState('')
+  const closeRemove = () => {
+    setRemovingId(null)
+    setRemoveReason('')
+    setRemoveErr('')
+  }
   const [returnReason, setReturnReason] = useState('')
-  const [releaseDate, setReleaseDate] = useState('14 October 2026')
+  const [returningBatch, setReturningBatch] = useState(false)
+  // "Funds released on" is a real date: no later than today (20 September 2026), since a
+  // release is recorded after it happens, and no earlier than the day the batch was approved.
+  const [releaseIso, setReleaseIso] = useState(DEMO_TODAY_ISO)
   const [err, setErr] = useState('')
 
   if (!batch) return null
+
+  // Batch records keep short dates ("15 Sep"); every batch in the prototype is from 2026.
+  const approvedIso = longToIso(`${batch.approvedDate || ''} 2026`)
+  const releaseDate = isoToLong(releaseIso)
+  const releaseError = !releaseIso
+    ? 'Enter the date the funds were released.'
+    : releaseIso > DEMO_TODAY_ISO
+      ? `A release is recorded after it happens. Pick ${isoToLong(DEMO_TODAY_ISO)} or earlier.`
+      : approvedIso && releaseIso < approvedIso
+        ? `Pick ${isoToLong(approvedIso)} or later: the batch was approved then.`
+        : ''
 
   const badgeLabel =
     batch.status === 'sent'
@@ -210,7 +258,7 @@ export function CentralBatch() {
         badge={<StatusBadge status={batch.status} label={badgeLabel} />}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
@@ -221,14 +269,21 @@ export function CentralBatch() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="divide-y rounded-lg border">
+            <div className="card-flush divide-y">
               {batch.scholars.map((s) => (
                 <div key={s.id} className="space-y-3 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-medium">{s.name}</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {s.school} · {s.removed ? s.removeReason : s.scholarNumber}
+                      <p className="text-xs text-muted-foreground">
+                        {s.school} ·{' '}
+                        {s.removed ? (
+                          s.removeReason
+                        ) : (
+                          <span className="font-mono tabular-nums">
+                            {s.scholarNumber}
+                          </span>
+                        )}
                       </p>
                     </div>
                     {s.removed ? (
@@ -244,7 +299,10 @@ export function CentralBatch() {
                             variant="ghost"
                             size="sm"
                             className="text-muted-foreground hover:text-destructive"
-                            onClick={() => setRemovingId(s.id)}
+                            onClick={() => {
+                              closeRemove()
+                              setRemovingId(s.id)
+                            }}
                           >
                             Remove
                           </Button>
@@ -254,25 +312,47 @@ export function CentralBatch() {
                   </div>
 
                   {removingId === s.id && batch.status === 'sent' && (
-                    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
-                      <Label>Why remove this scholar? (needed)</Label>
+                    <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+                      <Label htmlFor={`remove-reason-${s.id}`}>
+                        Why remove this scholar? (needed)
+                      </Label>
                       <Input
+                        id={`remove-reason-${s.id}`}
                         value={removeReason}
-                        onChange={(e) => setRemoveReason(e.target.value)}
+                        aria-invalid={Boolean(removeErr)}
+                        aria-describedby={removeErr ? `remove-err-${s.id}` : undefined}
+                        placeholder="The reason the Regional Office and the scholar will see"
+                        onChange={(e) => {
+                          setRemoveReason(e.target.value)
+                          if (removeErr) setRemoveErr('')
+                        }}
                       />
+                      {removeErr && (
+                        <p
+                          id={`remove-err-${s.id}`}
+                          className="text-xs font-medium text-destructive"
+                        >
+                          {removeErr}
+                        </p>
+                      )}
                       <div className="flex gap-2">
                         <Button
                           type="button"
                           variant="destructive"
                           size="sm"
                           onClick={() => {
-                            if (!removeReason.trim()) return
+                            if (!removeReason.trim()) {
+                              setRemoveErr(
+                                'Enter a reason. The scholar sees it on their status.',
+                              )
+                              return
+                            }
                             removeBatchScholarCentral({
                               batchId: batch.id,
                               scholarId: s.id,
                               reason: removeReason.trim(),
                             })
-                            setRemovingId(null)
+                            closeRemove()
                           }}
                         >
                           Remove from the batch
@@ -281,7 +361,7 @@ export function CentralBatch() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => setRemovingId(null)}
+                          onClick={closeRemove}
                         >
                           Cancel
                         </Button>
@@ -291,9 +371,14 @@ export function CentralBatch() {
                 </div>
               ))}
             </div>
+            {/* The count is the scholars still in the batch: a removed scholar stays
+                listed, marked, but no longer counts (removeBatchScholarCentral). */}
             <p className="text-xs text-muted-foreground">
-              Showing {batch.scholars.length} of {batch.totalCount} · SEIskolar adds
-              nothing up.
+              Showing {batch.scholars.filter((s) => !s.removed).length} of{' '}
+              {batch.totalCount} scholars
+              {batch.scholars.some((s) => s.removed) &&
+                ` · ${batch.scholars.filter((s) => s.removed).length} removed`}{' '}
+              · amounts as {batch.region} recorded them
             </p>
           </CardContent>
         </Card>
@@ -305,53 +390,92 @@ export function CentralBatch() {
                 <CardTitle>Your decision</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                {err && (
-                  <Alert variant="destructive" role="alert">
-                    <AlertCircle className="size-4" />
-                    <AlertDescription>{err}</AlertDescription>
-                  </Alert>
-                )}
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={() => {
+                <ConfirmAction
+                  title={`Approve ${batch.id}?`}
+                  description={`${batch.totalCount} scholars, ${batch.benefits.join(' and ')}, with the amounts ${batch.region} recorded. ${batch.region} and these scholars see "Approved by Central Office" today. Next, you record the release.`}
+                  confirmLabel="Approve the batch"
+                  onConfirm={() => {
                     setErr('')
                     approveBatchCentral(batch.id)
                   }}
                 >
-                  Approve the batch
-                </Button>
+                  <Button type="button" className="w-full">
+                    Approve the batch
+                  </Button>
+                </ConfirmAction>
                 <Separator />
-                <div className="space-y-1.5">
-                  <Label htmlFor="cb-return-reason">
-                    Why return it? (needed to return)
-                  </Label>
-                  <Textarea
-                    rows={3}
-                    placeholder="e.g. The amounts for two scholars don't match…"
-                    id="cb-return-reason"
-                    value={returnReason}
-                    onChange={(e) => setReturnReason(e.target.value)}
-                  />
-                </div>
-                <Button
-                  variant="destructive"
-                  type="button"
-                  className="w-full"
-                  onClick={() => {
-                    if (!returnReason.trim()) {
-                      setErr('Enter a reason before returning the batch.')
-                      return
-                    }
-                    setErr('')
-                    returnBatchCentral({
-                      batchId: batch.id,
-                      reason: returnReason.trim(),
-                    })
-                  }}
-                >
-                  Return it to {batch.region}
-                </Button>
+                {/* Same send-back pattern as every screen: the reason opens only when you
+                    choose to return, and the final button is the red one. */}
+                {!returningBatch ? (
+                  <Button
+                    variant="destructive"
+                    type="button"
+                    className="w-full"
+                    onClick={() => setReturningBatch(true)}
+                  >
+                    Return it to {batch.region}…
+                  </Button>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cb-return-reason">Why return it? (needed)</Label>
+                      <Textarea
+                        rows={3}
+                        placeholder="e.g. The amounts for two scholars don't match…"
+                        id="cb-return-reason"
+                        value={returnReason}
+                        aria-invalid={Boolean(err)}
+                        aria-describedby={err ? 'cb-return-err' : undefined}
+                        onChange={(e) => {
+                          setReturnReason(e.target.value)
+                          if (err) setErr('')
+                        }}
+                      />
+                      {err && (
+                        <p
+                          id="cb-return-err"
+                          role="alert"
+                          className="text-xs font-medium text-destructive"
+                        >
+                          {err}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="destructive"
+                        type="button"
+                        className="flex-1"
+                        onClick={() => {
+                          if (!returnReason.trim()) {
+                            setErr(
+                              `Enter a reason. ${batch.region} reads it to fix the batch.`,
+                            )
+                            return
+                          }
+                          setErr('')
+                          returnBatchCentral({
+                            batchId: batch.id,
+                            reason: returnReason.trim(),
+                          })
+                          setReturningBatch(false)
+                        }}
+                      >
+                        Return it
+                      </Button>
+                      <Button
+                        variant="outline"
+                        type="button"
+                        onClick={() => {
+                          setErr('')
+                          setReturningBatch(false)
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}
@@ -359,30 +483,58 @@ export function CentralBatch() {
           {batch.status === 'approved' && (
             <Card>
               <CardHeader>
-                <CardTitle>Approved {batch.approvedDate || '9 Oct'}</CardTitle>
+                <CardTitle>Approved {batch.approvedDate || '20 Sep'}</CardTitle>
                 <CardDescription>By {batch.approvedBy || 'Paolo Reyes'}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="cb-rel-date">Funds released on</Label>
                   <Input
+                    type="date"
                     id="cb-rel-date"
-                    value={releaseDate}
-                    onChange={(e) => setReleaseDate(e.target.value)}
+                    className="w-auto"
+                    min={approvedIso || undefined}
+                    max={DEMO_TODAY_ISO}
+                    value={releaseIso}
+                    aria-invalid={releaseError ? true : undefined}
+                    aria-describedby={releaseError ? 'cb-rel-date-error' : undefined}
+                    onChange={(e) => setReleaseIso(e.target.value)}
                   />
+                  {releaseError && (
+                    <p
+                      id="cb-rel-date-error"
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {releaseError}
+                    </p>
+                  )}
                 </div>
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={() =>
-                    releaseBatchCentral({
-                      batchId: batch.id,
-                      releasedDate: releaseDate,
-                    })
-                  }
-                >
-                  Record the release
-                </Button>
+                {releaseError ? (
+                  <Button
+                    type="button"
+                    className="w-full"
+                    onClick={() => document.getElementById('cb-rel-date')?.focus()}
+                  >
+                    Record the release
+                  </Button>
+                ) : (
+                  <ConfirmAction
+                    title={`Record the release of ${batch.id}?`}
+                    description={`The ${batch.totalCount} scholars in this batch see "Released by Central Office · ${releaseDate}" on their status. Record it only once the funds are released.`}
+                    confirmLabel="Record the release"
+                    onConfirm={() =>
+                      releaseBatchCentral({
+                        batchId: batch.id,
+                        releasedDate: releaseDate,
+                      })
+                    }
+                  >
+                    <Button type="button" className="w-full">
+                      Record the release
+                    </Button>
+                  </ConfirmAction>
+                )}
                 <p className="text-xs text-muted-foreground">
                   Record it once the funds are released.
                 </p>
@@ -391,8 +543,8 @@ export function CentralBatch() {
           )}
 
           {batch.status === 'released' && (
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
               <AlertTitle>Released on {batch.releasedDate}</AlertTitle>
               <AlertDescription>
                 LandBank credits scholars' accounts after this; SEIskolar cannot see that
@@ -510,13 +662,13 @@ export function CentralBenefits() {
         )}
 
         <TabsContent value="benefits">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>{data.benefits.length} benefits</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto rounded-lg border">
+                <div className="card-flush overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -622,14 +774,14 @@ export function CentralBenefits() {
         </TabsContent>
 
         <TabsContent value="rules">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>Rules</CardTitle>
               </CardHeader>
-              <CardContent className="divide-y p-0">
+              <CardContent className="divide-y border-t p-0">
                 {data.benefitRules.map((r) => (
-                  <div className="space-y-1 px-6 py-4" key={r.id}>
+                  <div className="space-y-1 px-4 py-4" key={r.id}>
                     <p className="text-sm font-medium">{r.title}</p>
                     <p className="text-xs text-muted-foreground">{r.summary}</p>
                   </div>
@@ -690,7 +842,7 @@ export function CentralBenefits() {
                       'The programme requires it',
                     ].map((opt) => (
                       <label
-                        className="flex cursor-pointer items-center gap-2 text-sm"
+                        className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11"
                         key={opt}
                       >
                         <RadioGroupItem value={opt} />
@@ -726,7 +878,7 @@ export function CentralBenefits() {
         </TabsContent>
 
         <TabsContent value="scholar">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>{data.scholarBenefits.scholarName}</CardTitle>
@@ -737,7 +889,7 @@ export function CentralBenefits() {
               <CardContent className="space-y-5">
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium">From the rule</h3>
-                  <div className="divide-y rounded-lg border">
+                  <div className="card-flush divide-y">
                     {data.scholarBenefits.fromRule.map((n) => (
                       <div className="px-4 py-2.5 text-sm" key={n}>
                         {n}
@@ -747,7 +899,7 @@ export function CentralBenefits() {
                 </div>
                 <div className="space-y-2">
                   <h3 className="text-sm font-medium">Added for this scholar</h3>
-                  <div className="divide-y rounded-lg border">
+                  <div className="card-flush divide-y">
                     {data.scholarBenefits.overrides.map((ov) => (
                       <div className="space-y-0.5 px-4 py-3" key={ov.id}>
                         <p className="text-sm font-medium">{ov.name}</p>
@@ -767,11 +919,11 @@ export function CentralBenefits() {
                 <div className="space-y-2">
                   <Label>Change</Label>
                   <RadioGroup value={schAction} onValueChange={setSchAction}>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                       <RadioGroupItem value="add" />
                       Add a benefit
                     </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                       <RadioGroupItem value="remove" />
                       Remove a benefit
                     </label>
@@ -821,6 +973,7 @@ export function CentralProposals() {
   )
   const proposal = data.proposals.find((p) => p.id === selectedId) || data.proposals[0]
   const [rejectReason, setRejectReason] = useState('')
+  const [rejecting, setRejecting] = useState(false)
   const [err, setErr] = useState('')
 
   return (
@@ -831,7 +984,7 @@ export function CentralProposals() {
         description="Changes the Regional Offices ask for. None takes effect until you approve it."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {proposal && (
             <Card>
@@ -847,7 +1000,7 @@ export function CentralProposals() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="divide-y rounded-lg border text-sm">
+                <div className="card-flush divide-y text-sm">
                   <div className="flex items-center justify-between gap-4 px-4 py-3">
                     <span className="text-muted-foreground">Target</span>
                     <span className="text-right font-medium">{proposal.target}</span>
@@ -864,52 +1017,87 @@ export function CentralProposals() {
 
                 {proposal.status === 'pending' && (
                   <div className="space-y-4">
-                    {err && (
-                      <Alert variant="destructive" role="alert">
-                        <AlertCircle className="size-4" />
-                        <AlertDescription>{err}</AlertDescription>
-                      </Alert>
-                    )}
-                    <Button
-                      type="button"
-                      onClick={() => {
+                    <ConfirmAction
+                      title="Approve this proposal?"
+                      description={`${proposal.change}, for ${proposal.target}. It takes effect now, and the Regional Office sees it approved.`}
+                      confirmLabel="Approve"
+                      onConfirm={() => {
                         setErr('')
                         approveProposal(proposal.id)
                       }}
                     >
-                      Approve
-                    </Button>
+                      <Button type="button">Approve</Button>
+                    </ConfirmAction>
                     <Separator />
-                    <div className="space-y-1.5">
-                      <Label htmlFor="prop-rej-reason">
-                        Why reject it? (needed to reject)
-                      </Label>
-                      <Textarea
-                        rows={3}
-                        placeholder="The Regional Office sees this."
-                        id="prop-rej-reason"
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      variant="destructive"
-                      type="button"
-                      onClick={() => {
-                        if (!rejectReason.trim()) {
-                          setErr('Enter a reason before rejecting.')
-                          return
-                        }
-                        setErr('')
-                        rejectProposal({
-                          proposalId: proposal.id,
-                          reason: rejectReason.trim(),
-                        })
-                        setRejectReason('')
-                      }}
-                    >
-                      Reject
-                    </Button>
+                    {/* Same send-back pattern as every screen: the reason opens only when
+                        you choose to reject, and the final button is the red one. */}
+                    {!rejecting ? (
+                      <Button
+                        variant="destructive"
+                        type="button"
+                        onClick={() => setRejecting(true)}
+                      >
+                        Reject…
+                      </Button>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="prop-rej-reason">Why reject it? (needed)</Label>
+                          <Textarea
+                            rows={3}
+                            placeholder="The Regional Office sees this."
+                            id="prop-rej-reason"
+                            value={rejectReason}
+                            aria-invalid={Boolean(err)}
+                            aria-describedby={err ? 'prop-rej-err' : undefined}
+                            onChange={(e) => {
+                              setRejectReason(e.target.value)
+                              if (err) setErr('')
+                            }}
+                          />
+                          {err && (
+                            <p
+                              id="prop-rej-err"
+                              role="alert"
+                              className="text-xs font-medium text-destructive"
+                            >
+                              {err}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="destructive"
+                            type="button"
+                            onClick={() => {
+                              if (!rejectReason.trim()) {
+                                setErr('Enter a reason. The Regional Office reads it.')
+                                return
+                              }
+                              setErr('')
+                              rejectProposal({
+                                proposalId: proposal.id,
+                                reason: rejectReason.trim(),
+                              })
+                              setRejectReason('')
+                              setRejecting(false)
+                            }}
+                          >
+                            Reject it
+                          </Button>
+                          <Button
+                            variant="outline"
+                            type="button"
+                            onClick={() => {
+                              setErr('')
+                              setRejecting(false)
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -934,6 +1122,7 @@ export function CentralProposals() {
                 <button
                   key={p.id}
                   type="button"
+                  aria-current={proposal?.id === p.id ? 'true' : undefined}
                   onClick={() => {
                     setErr('')
                     setSelectedId(p.id)
@@ -987,7 +1176,7 @@ export function CentralThresholds() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{regionFilter}'s schools</CardTitle>
             <Select value={regionFilter} onValueChange={setRegionFilter}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label="Show schools in region">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1005,7 +1194,7 @@ export function CentralThresholds() {
             </p>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="card-flush overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>

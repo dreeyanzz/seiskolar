@@ -1,4 +1,10 @@
 import React from 'react'
+import {
+  SCHOOL_ACCENT_FALLBACK,
+  SCHOOL_PRIMARY_FALLBACK,
+  SEISKOLAR_MARIGOLD,
+  SEISKOLAR_NAVY,
+} from '../lib/brand.ts'
 
 // 24x24 stroke icons ported directly from 04-high-fidelity/_app.js
 const ICONS = {
@@ -156,15 +162,19 @@ export function Icon({ name, className = 'icon' }) {
   )
 }
 
-export function Mark({ kind, primary = '#800000', accent = '#f2c200' }) {
+export function Mark({
+  kind,
+  primary = SCHOOL_PRIMARY_FALLBACK,
+  accent = SCHOOL_ACCENT_FALLBACK,
+}) {
   if (kind === 'seiskolar') {
     return (
       <svg viewBox="0 0 40 40" aria-hidden="true">
-        <rect width="40" height="40" rx="10" fill="#f2b705" />
+        <rect width="40" height="40" rx="10" fill={SEISKOLAR_MARIGOLD} />
         <path
           d="M26.5 13.2c-1.5-1.8-3.8-2.8-6.5-2.8-4 0-6.7 2.1-6.7 5.1 0 6.6 13.6 3.9 13.6 10 0 3-2.9 5.1-6.9 5.1-3 0-5.5-1.1-7.2-3.1"
           fill="none"
-          stroke="#16365c"
+          stroke={SEISKOLAR_NAVY}
           strokeWidth="3.6"
           strokeLinecap="round"
         />

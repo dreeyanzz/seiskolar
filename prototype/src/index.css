@@ -1,16 +1,49 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+/* Both faces are self-hosted from npm and served with the app, so the first paint waits on
+   no third-party host (index.html used to load Inter and JetBrains Mono from Google
+   Fonts; Inter was never shown, since Geist comes first in the stack). Each face ships as
+   per-script files with unicode-range, so a browser fetches only the scripts on the page. */
 @import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
 
 @custom-variant dark (&:is(.dark *));
+
+/* touch: phone-width screens (under 768px) and any finger-driven (coarse) pointer.
+   Interactive controls use it to grow to the 44px tap target the SRS requires
+   (NFR-ACC-001, "Accessible, Mobile-First Interface"), while desktop mouse layouts keep
+   their density. Controls take min-height / min-width under it, never height, so a
+   control's own size classes never fight it. */
+@custom-variant touch {
+  @media (width < 48rem), (pointer: coarse) {
+    @slot;
+  }
+}
+
+/* card-flush: a table or ruled list that runs edge to edge inside a card, separated by
+   hairlines instead of boxed in a second bordered, rounded panel (DESIGN.md, the Hairline
+   Rule: no box inside a box). It bleeds out by the card's own padding (--card-spacing,
+   set by ui/card.tsx) and puts that padding back on the first and last table cells, so
+   columns line up with the card's title. List rows bring their own 16px side padding. */
+@utility card-flush {
+  margin-inline: calc(var(--card-spacing, 1rem) * -1);
+  border-top: 1px solid var(--border);
+  & :is(th, td):first-child {
+    padding-inline-start: var(--card-spacing, 1rem);
+  }
+  & :is(th, td):last-child {
+    padding-inline-end: var(--card-spacing, 1rem);
+  }
+}
 
 :root {
   --font-sans:
     'Geist Variable', 'Inter', ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
   --background: oklch(0.985 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -19,17 +52,25 @@
   --popover-foreground: oklch(0.145 0 0);
   --primary: #16365c;
   --primary-foreground: #ffffff;
+  /* The portal's colour used as text or a line on the page (links, the timeline's current
+     step). StoreContext sets it to the school's colour, or a darker shade of it when that
+     colour is too light to reach 4.5:1 on the page (readableBrandText in lib/contrast.ts).
+     Until then, and in dark mode, it is the primary itself. */
+  --primary-text: var(--primary);
   --secondary: oklch(0.965 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.962 0 0);
   --muted-foreground: oklch(0.49 0 0);
   --accent: oklch(0.962 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Red 700, not shadcn's red 600: destructive buttons put this colour as text on a 10%
+     tint of itself, and red 600 measured 3.97:1 there, under WCAG AA's 4.5:1 (NFR-ACC-001). */
+  --destructive: oklch(0.505 0.213 27.518);
   --border: oklch(0.91 0 0);
   --input: oklch(0.89 0 0);
-  --ring: oklch(0.65 0 0);
-  --brand-accent: #f2b705;
+  /* 0.55, not 0.65: the focus border drawn in this colour reaches about 4:1 on white,
+     above the 3:1 a focus indicator needs (WCAG 1.4.11). */
+  --ring: oklch(0.55 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -45,7 +86,8 @@
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -65,6 +107,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -81,6 +124,7 @@
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
+  --primary-text: var(--primary);
   --card: oklch(0.185 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.185 0 0);
@@ -109,12 +153,63 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* The browser focus outline in full-strength Focus Grey: at half strength it measured
+       about 2:1 on white, under the 3:1 a focus indicator needs (WCAG 1.4.11). */
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+    /* Scrollbars (wide tables on phones) in the palette's greys, not the browser's. */
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent)
+      transparent;
+  }
+  /* Selected text takes a tint of the portal's primary colour: the school's in a school
+     portal, Ledger Navy in the DOST console, a neutral in dark mode. */
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+  /* Headings break into even lines, and paragraphs avoid leaving one word alone on their
+     last line, which is easy to happen in narrow cards and on phones. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+}
+
+/* A pale school colour (under 3:1 against the page, such as #F2E600) still fills the
+   primary buttons and the active nav item, but those fills would melt into the page. While
+   StoreContext sets data-pale-primary, they get a 1px edge in --primary-text, the darker
+   shade of the same colour that reads on the page (WCAG 1.4.11). Darker school colours,
+   such as CIT-U's maroon, never set the flag and look exactly as before. */
+[data-pale-primary] [data-slot='button'][data-variant='default'] {
+  border-color: var(--primary-text);
+}
+[data-pale-primary] nav [aria-current='page'] {
+  box-shadow: inset 0 0 0 1px var(--primary-text);
+}
+
+/* Reduced motion (prefers-reduced-motion: reduce): dialogs, sheets, menus and the command
+   menu fade instead of zooming, sliding or turning. tw-animate-css drives those movements
+   through these custom properties, so pinning them to "no movement" leaves only the fade;
+   every state change still shows. !important is needed to outrank its utility classes. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-rotate: 0 !important;
   }
 }

@@ -4,76 +4,79 @@ import { cn } from 'cn'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 
+// Every status the prototype shows, as a dot plus a word (colour never carries the
+// meaning alone). Light-mode text is the 800 shade: the 700 shade measured 4.16–4.44:1 on
+// its own 10% tint, under WCAG AA's 4.5:1 for 12px text (NFR-ACC-001).
 const STATUS_MAP = {
   verified: {
     label: 'Verified',
     dot: 'bg-emerald-500',
-    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400',
   },
   settled: {
     label: 'Settled',
     dot: 'bg-emerald-500',
-    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400',
   },
   released: {
     label: 'Released',
     dot: 'bg-emerald-500',
-    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400',
   },
   approved: {
     label: 'Approved',
     dot: 'bg-emerald-500',
-    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400',
   },
   ok: {
     label: 'Yes',
     dot: 'bg-emerald-500',
-    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400',
   },
   submitted: {
     label: 'Submitted',
     dot: 'bg-amber-500',
-    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-400',
   },
   under_review: {
     label: 'Under review',
     dot: 'bg-blue-500',
-    cls: 'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-400',
+    cls: 'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-400',
   },
   sent: {
     label: 'Sent',
     dot: 'bg-amber-500',
-    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-400',
   },
   received: {
     label: 'Received',
     dot: 'bg-blue-500',
-    cls: 'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-400',
+    cls: 'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-400',
   },
   pending: {
     label: 'Pending review',
     dot: 'bg-amber-500',
-    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    cls: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-400',
   },
   returned: {
     label: 'Returned',
     dot: 'bg-rose-500',
-    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-400',
   },
   disputed: {
     label: 'Disputed',
     dot: 'bg-rose-500',
-    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-400',
   },
   rejected: {
     label: 'Rejected',
     dot: 'bg-rose-500',
-    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-400',
   },
   bad: {
     label: 'No',
     dot: 'bg-rose-500',
-    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    cls: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-400',
   },
   not_started: {
     label: 'Not started',
@@ -156,6 +159,12 @@ export function StatCard({ label, value, hint, icon: IconComp }) {
   )
 }
 
+// The scholar's view of a release or a tuition settlement. Each step's state is drawn (a
+// check, a ringed dot, a hollow circle) and also said in words a screen reader reads before
+// the title ("Done:", "Current step:", "To come:"); the current step also carries
+// aria-current="step", so the list says where things stand without relying on the icons.
+const STEP_STATE_WORDS = { done: 'Done: ', now: 'Current step: ', todo: 'To come: ' }
+
 export function StepTimeline({ steps }) {
   return (
     <ol className="relative space-y-5 border-l border-border pl-6">
@@ -163,20 +172,23 @@ export function StepTimeline({ steps }) {
         const isDone = step.status === 'done'
         const isNow = step.status === 'now'
         return (
-          <li key={idx} className="relative">
+          <li key={idx} className="relative" aria-current={isNow ? 'step' : undefined}>
             <span
+              aria-hidden="true"
               className={cn(
                 'absolute -left-[33px] top-0.5 flex size-4 items-center justify-center rounded-full bg-background',
                 isDone && 'text-emerald-600 dark:text-emerald-400',
-                isNow && 'text-primary',
+                isNow && 'text-primary-text',
                 !isDone && !isNow && 'text-muted-foreground/50',
               )}
             >
+              {/* The current step's ring is drawn in --primary-text, the school's colour or
+                  a darker shade of it that stands out on the page (WCAG 1.4.11). */}
               {isDone ? (
                 <CheckCircle2 className="size-4 fill-emerald-500/15" />
               ) : isNow ? (
-                <span className="flex size-4 items-center justify-center rounded-full border-2 border-primary bg-primary/15">
-                  <span className="size-1.5 rounded-full bg-primary" />
+                <span className="flex size-4 items-center justify-center rounded-full border-2 border-primary-text bg-primary-text/15">
+                  <span className="size-1.5 rounded-full bg-primary-text" />
                 </span>
               ) : (
                 <Circle className="size-3.5" />
@@ -192,6 +204,9 @@ export function StepTimeline({ steps }) {
                     : 'text-muted-foreground',
               )}
             >
+              <span className="sr-only">
+                {STEP_STATE_WORDS[step.status] || STEP_STATE_WORDS.todo}
+              </span>
               {step.title}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{step.when}</p>
@@ -215,7 +230,7 @@ export function Breadcrumbs({ items }) {
             <button
               type="button"
               onClick={item.onClick}
-              className="font-medium text-foreground/80 underline-offset-4 hover:text-foreground hover:underline"
+              className="font-medium text-foreground/80 underline-offset-4 hover:text-foreground hover:underline touch:-mx-1.5 touch:-my-3.5 touch:px-1.5 touch:py-3.5"
             >
               {item.label}
             </button>

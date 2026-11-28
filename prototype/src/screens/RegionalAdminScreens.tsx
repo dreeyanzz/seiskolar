@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { AlertCircle, AlertTriangle, Plus, Search, Upload } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
+import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { PageHeader, StatusBadge } from '../components/ui-helpers.tsx'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,18 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 
+// Amounts are typed by the Regional Office (FR-REL-001 rule 2: the system does not work
+// them out), so the field only checks that it is a peso amount above zero, and tidies it to
+// "₱32,000" when the person leaves the field.
+function parsePesos(value: string): number | null {
+  const digits = value.replace(/[₱,\s]/g, '').replace(/^PHP/i, '')
+  if (!/^\d+(\.\d{1,2})?$/.test(digits)) return null
+  const amount = Number(digits)
+  return amount > 0 ? amount : null
+}
+const formatPesos = (amount: number) =>
+  `₱${amount.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
+
 export function RegionalReleaseBatch() {
   const {
     data,
@@ -58,9 +71,27 @@ export function RegionalReleaseBatch() {
 
   const [searchText, setSearchText] = useState('')
   const [takingOffId, setTakingOffId] = useState<string | null>(null)
-  const [takeOffReason, setTakeOffReason] = useState(
-    'Amount still being confirmed with the school.',
-  )
+  // Starts empty each time, so a reason never carries over from another scholar.
+  const [takeOffReason, setTakeOffReason] = useState('')
+  // Amount fields the person has left (or tried to send), so an error shows only after
+  // they finish typing, not while they clear a field to retype it.
+  const [checkedAmounts, setCheckedAmounts] = useState<Record<string, boolean>>({})
+  const [sendError, setSendError] = useState('')
+  // The "Send to Central Office?" confirmation. It opens only once the checks in
+  // checkSend pass, so it never asks about a batch that can't be sent.
+  const [confirmSendOpen, setConfirmSendOpen] = useState(false)
+
+  // Opening another batch closes any open Take off panel and clears the search and
+  // messages, so nothing typed for one batch shows up on another.
+  const openBatch = (id: string) => {
+    setSelectedId(id)
+    setSearchText('')
+    setTakingOffId(null)
+    setTakeOffReason('')
+    setCheckedAmounts({})
+    setSendError('')
+    setConfirmSendOpen(false)
+  }
 
   const benefitOptions = [
     'Monthly living allowance',
@@ -86,16 +117,80 @@ export function RegionalReleaseBatch() {
     })
   }
 
-  const clearedCandidates = data.scholars.filter(
-    (s) =>
-      s.cleared &&
-      !batch?.scholars.some((b) => b.id === s.id) &&
-      (!searchText.trim() ||
-        s.name.toLowerCase().includes(searchText.trim().toLowerCase()) ||
-        s.scholarNumber.includes(searchText.trim())),
-  )
+  const query = searchText.trim().toLowerCase()
+  const searchMatches = query
+    ? data.scholars.filter(
+        (s) => s.name.toLowerCase().includes(query) || s.scholarNumber.includes(query),
+      )
+    : []
+  const inThisBatch = (id: string) => batch?.scholars.some((b) => b.id === id)
+  // A scholar already in another batch for this term that pays one of the same benefits
+  // can't be added: they would be paid twice. A batch for other benefits doesn't count
+  // (Jomar is in VII-2026-013 for learning materials and VII-2026-014 for the allowance).
+  const otherBatchFor = (id: string) =>
+    regionalBatches.find(
+      (b) =>
+        b.id !== batch?.id &&
+        b.term === batch?.term &&
+        b.benefits.some((x) => batch?.benefits.includes(x)) &&
+        b.scholars.some((x) => x.id === id && !x.removed),
+    )
+  const clearedCandidates = searchMatches.filter((s) => s.cleared && !inThisBatch(s.id))
+  const addable = clearedCandidates.filter((s) => !otherBatchFor(s.id))
+  const inOtherBatch = clearedCandidates.filter((s) => otherBatchFor(s.id))
+  const notClearedMatches = searchMatches.filter((s) => !s.cleared && !inThisBatch(s.id))
+  const alreadyHere = searchMatches.filter((s) => inThisBatch(s.id))
 
   const isEditable = batch?.status === 'draft' || batch?.status === 'returned'
+
+  const amountInvalid = (s: { amount: string; removed?: boolean }) =>
+    !s.removed && parsePesos(s.amount) === null
+
+  // Send checks the batch first, in the order the page reads: at least one benefit, at
+  // least one scholar, every amount a peso amount, and nobody already in another batch for
+  // this term and benefit. That last one is checked again here because a benefit can be
+  // chosen after a scholar was added. It returns true when the batch can be sent; the
+  // confirmation opens only then.
+  const checkSend = () => {
+    if (!batch) return false
+    if (batch.benefits.length === 0) {
+      setSendError('Choose at least one benefit for this batch before sending it.')
+      return false
+    }
+    if (batch.totalCount <= 0) {
+      setSendError('Add at least one cleared scholar before sending this batch.')
+      document.getElementById('batch-scholar-search')?.focus()
+      return false
+    }
+    const bad = batch.scholars.filter(amountInvalid)
+    if (bad.length > 0) {
+      setCheckedAmounts(Object.fromEntries(batch.scholars.map((x) => [x.id, true])))
+      setSendError(
+        bad.length === 1
+          ? `Fix ${bad[0].name}'s amount before sending.`
+          : `Fix ${bad.length} amounts before sending.`,
+      )
+      document.getElementById(`amount-${bad[0].id}`)?.focus()
+      return false
+    }
+    const doubled = batch.scholars.filter((s) => !s.removed && otherBatchFor(s.id))
+    if (doubled.length > 0) {
+      setSendError(
+        doubled.length === 1
+          ? `${doubled[0].name} is already in ${otherBatchFor(doubled[0].id)?.id} for this term and benefit. Take them off this batch, or change its benefits, before sending.`
+          : `${doubled.length} scholars are already in another batch for this term and benefit. Take them off this batch, or change its benefits, before sending.`,
+      )
+      return false
+    }
+    setSendError('')
+    return true
+  }
+
+  const isResend = batch?.status === 'returned'
+  const sendLabel = isResend ? 'Send it again' : 'Send to Central Office'
+  const scholarCount = batch
+    ? `${batch.totalCount} ${batch.totalCount === 1 ? 'scholar' : 'scholars'}`
+    : ''
 
   return (
     <div className="space-y-6">
@@ -108,7 +203,7 @@ export function RegionalReleaseBatch() {
             variant="outline"
             onClick={() => {
               const id = startNewBatch()
-              setSelectedId(id)
+              openBatch(id)
             }}
           >
             <Plus className="mr-1.5 size-4" />
@@ -117,7 +212,7 @@ export function RegionalReleaseBatch() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           {batch && (
             <>
@@ -161,7 +256,12 @@ export function RegionalReleaseBatch() {
                           type="button"
                           size="sm"
                           variant={pressed ? 'default' : 'outline'}
-                          onClick={() => toggleBenefit(opt)}
+                          aria-pressed={pressed}
+                          disabled={!isEditable}
+                          onClick={() => {
+                            toggleBenefit(opt)
+                            setSendError('')
+                          }}
                         >
                           {opt}
                         </Button>
@@ -175,8 +275,9 @@ export function RegionalReleaseBatch() {
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle>Scholars and amounts</CardTitle>
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {batch.totalCount} scholars
+                    <span className="text-xs text-muted-foreground">
+                      <span className="font-mono tabular-nums">{batch.totalCount}</span>{' '}
+                      {batch.totalCount === 1 ? 'scholar' : 'scholars'}
                     </span>
                   </div>
                 </CardHeader>
@@ -198,104 +299,252 @@ export function RegionalReleaseBatch() {
                         Only scholars with every mandatory document verified for the term
                         can be added.
                       </p>
-                      {searchText.trim() && clearedCandidates.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {clearedCandidates.map((cand) => (
-                            <Button
-                              key={cand.id}
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                addScholarToBatch({
-                                  batchId: batch.id,
-                                  scholar: cand,
-                                })
-                                setSearchText('')
-                              }}
-                            >
-                              + Add {cand.name} ({cand.school})
-                            </Button>
-                          ))}
+                      {query && (
+                        // Scholars who can be added are buttons. Everyone else the search
+                        // finds is explained, one line per reason rather than one per
+                        // scholar, so a short search ("a") doesn't print a wall of lines.
+                        <div className="space-y-2 pt-1" aria-live="polite">
+                          {addable.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {addable.map((cand) => (
+                                <Button
+                                  key={cand.id}
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    addScholarToBatch({
+                                      batchId: batch.id,
+                                      scholar: cand,
+                                    })
+                                    setSearchText('')
+                                  }}
+                                >
+                                  + Add {cand.name} ({cand.school})
+                                </Button>
+                              ))}
+                            </div>
+                          )}
+                          {inOtherBatch.length === 1 && (
+                            <p className="text-xs text-muted-foreground">
+                              {inOtherBatch[0].name} ({inOtherBatch[0].school}) is already
+                              in{' '}
+                              <span className="font-mono">
+                                {otherBatchFor(inOtherBatch[0].id)?.id}
+                              </span>{' '}
+                              for this term and benefit, so can't be added here.
+                            </p>
+                          )}
+                          {inOtherBatch.length > 1 && (
+                            <p className="text-xs text-muted-foreground">
+                              Already in another batch for this term and benefit, so they
+                              can't be added here:{' '}
+                              {inOtherBatch
+                                .map((s) => `${s.name} (${otherBatchFor(s.id)?.id})`)
+                                .join(', ')}
+                              .
+                            </p>
+                          )}
+                          {notClearedMatches.length === 1 && (
+                            <p className="text-xs text-muted-foreground">
+                              {notClearedMatches[0].name} ({notClearedMatches[0].school})
+                              isn't cleared yet: not every mandatory document is verified
+                              for the term.
+                            </p>
+                          )}
+                          {notClearedMatches.length > 1 && (
+                            <p className="text-xs text-muted-foreground">
+                              Not cleared yet, so they can't be added (not every mandatory
+                              document is verified for the term):{' '}
+                              {notClearedMatches
+                                .map((s) => `${s.name} (${s.school})`)
+                                .join(', ')}
+                              .
+                            </p>
+                          )}
+                          {alreadyHere.length > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {alreadyHere.length === 1
+                                ? `${alreadyHere[0].name} is already in this batch.`
+                                : `Already in this batch: ${alreadyHere.map((s) => s.name).join(', ')}.`}
+                            </p>
+                          )}
+                          {searchMatches.length === 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              No scholar matches “{searchText.trim()}”. Check the
+                              spelling, or search by scholar number.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
 
-                  <div className="divide-y rounded-lg border">
-                    {batch.scholars.map((s) => (
-                      <div key={s.id} className="space-y-3 p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium">{s.name}</p>
-                            <p className="font-mono text-xs text-muted-foreground">
-                              {s.school} · {s.scholarNumber}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2.5">
-                            <Input
-                              value={s.amount}
-                              disabled={!isEditable}
-                              aria-label={`${s.name} amount`}
-                              className="h-8 w-28 text-right font-mono text-sm tabular-nums"
-                              onChange={(e) => updateAmount(s.id, e.target.value)}
-                            />
-                            {isEditable && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-muted-foreground hover:text-destructive"
-                                onClick={() => setTakingOffId(s.id)}
-                              >
-                                Take off
-                              </Button>
+                  {batch.totalCount <= 0 && batch.scholars.length === 0 ? (
+                    // A batch just started has nobody in it yet (startNewBatch). Say what
+                    // goes here and how to add it, rather than showing an empty list.
+                    <div className="card-flush px-4 pt-6 pb-2 text-center">
+                      <p className="text-sm font-medium">No scholars in this batch yet</p>
+                      <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+                        Search above for cleared scholars and add them one at a time, then
+                        check each one’s amount. You can send the batch once it has at
+                        least one scholar.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="card-flush divide-y">
+                      {batch.scholars.map((s) => (
+                        <div key={s.id} className="space-y-3 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-medium">{s.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {s.school} ·{' '}
+                                {s.removed ? (
+                                  s.removeReason
+                                ) : (
+                                  <span className="font-mono tabular-nums">
+                                    {s.scholarNumber}
+                                  </span>
+                                )}
+                              </p>
+                              {isEditable && !s.removed && otherBatchFor(s.id) && (
+                                <p className="text-xs text-destructive">
+                                  Also in{' '}
+                                  <span className="font-mono">
+                                    {otherBatchFor(s.id)?.id}
+                                  </span>{' '}
+                                  for this term and benefit. Take them off before sending.
+                                </p>
+                              )}
+                            </div>
+                            {s.removed ? (
+                              // Central Office removed this scholar (with a reason) before
+                              // returning the batch: shown, but no longer paid in it.
+                              <StatusBadge
+                                status="off"
+                                label="Removed by Central Office"
+                              />
+                            ) : (
+                              <div className="flex items-center gap-2.5">
+                                <Input
+                                  id={`amount-${s.id}`}
+                                  value={s.amount}
+                                  disabled={!isEditable}
+                                  inputMode="decimal"
+                                  aria-label={`${s.name} amount`}
+                                  aria-invalid={
+                                    checkedAmounts[s.id] && amountInvalid(s)
+                                      ? true
+                                      : undefined
+                                  }
+                                  aria-describedby={
+                                    checkedAmounts[s.id] && amountInvalid(s)
+                                      ? `amount-error-${s.id}`
+                                      : undefined
+                                  }
+                                  className="h-8 w-28 text-right font-mono text-sm tabular-nums"
+                                  onChange={(e) => {
+                                    updateAmount(s.id, e.target.value)
+                                    setSendError('')
+                                  }}
+                                  onBlur={() => {
+                                    const amount = parsePesos(s.amount)
+                                    if (
+                                      amount !== null &&
+                                      formatPesos(amount) !== s.amount
+                                    ) {
+                                      updateAmount(s.id, formatPesos(amount))
+                                    }
+                                    setCheckedAmounts((prev) => ({
+                                      ...prev,
+                                      [s.id]: true,
+                                    }))
+                                  }}
+                                />
+                                {isEditable && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-muted-foreground hover:text-destructive"
+                                    onClick={() => {
+                                      setTakeOffReason('')
+                                      setTakingOffId(s.id)
+                                    }}
+                                  >
+                                    Take off
+                                  </Button>
+                                )}
+                              </div>
                             )}
                           </div>
-                        </div>
 
-                        {takingOffId === s.id && (
-                          <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
-                            <Label>Reason for taking {s.name} off</Label>
-                            <Input
-                              value={takeOffReason}
-                              onChange={(e) => setTakeOffReason(e.target.value)}
-                            />
-                            <div className="flex gap-2">
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => {
-                                  takeOffBatchScholar({
-                                    batchId: batch.id,
-                                    scholarId: s.id,
-                                    reason:
-                                      takeOffReason.trim() || 'Moved to a later batch.',
-                                  })
-                                  setTakingOffId(null)
-                                }}
-                              >
-                                Confirm take off
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setTakingOffId(null)}
-                              >
-                                Cancel
-                              </Button>
+                          {isEditable && checkedAmounts[s.id] && amountInvalid(s) && (
+                            <p
+                              id={`amount-error-${s.id}`}
+                              className="text-right text-xs text-destructive"
+                            >
+                              Enter an amount in pesos, more than zero, like ₱32,000.
+                            </p>
+                          )}
+
+                          {isEditable && takingOffId === s.id && (
+                            <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+                              <Label htmlFor={`take-off-reason-${s.id}`}>
+                                Reason for taking {s.name} off
+                              </Label>
+                              <Input
+                                id={`take-off-reason-${s.id}`}
+                                value={takeOffReason}
+                                placeholder="Optional. Left empty, it says “Moved to a later batch.”"
+                                onChange={(e) => setTakeOffReason(e.target.value)}
+                              />
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => {
+                                    takeOffBatchScholar({
+                                      batchId: batch.id,
+                                      scholarId: s.id,
+                                      reason:
+                                        takeOffReason.trim() || 'Moved to a later batch.',
+                                    })
+                                    setTakingOffId(null)
+                                    setTakeOffReason('')
+                                  }}
+                                >
+                                  Confirm take off
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setTakingOffId(null)
+                                    setTakeOffReason('')
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                  <p className="text-xs text-muted-foreground">
-                    Showing {batch.scholars.length} of {batch.totalCount}
-                  </p>
+                  {batch.totalCount > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Showing {batch.scholars.filter((s) => !s.removed).length} of{' '}
+                      {batch.totalCount}
+                      {batch.scholars.some((s) => s.removed) &&
+                        ` · ${batch.scholars.filter((s) => s.removed).length} removed by Central Office`}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
 
@@ -304,10 +553,10 @@ export function RegionalReleaseBatch() {
                   <CardHeader>
                     <CardTitle>Taken off this batch</CardTitle>
                   </CardHeader>
-                  <CardContent className="divide-y p-0">
+                  <CardContent className="divide-y border-t p-0">
                     {batch.takenOff.map((t, idx) => (
                       <div
-                        className="flex items-center justify-between gap-3 px-6 py-3.5"
+                        className="flex items-center justify-between gap-3 px-4 py-3.5"
                         key={idx}
                       >
                         <div>
@@ -325,16 +574,29 @@ export function RegionalReleaseBatch() {
 
               {isEditable && (
                 <div className="flex flex-wrap gap-2.5">
-                  <Button
-                    type="button"
-                    onClick={() =>
-                      sendBatchToCentral(batch.id, batch.status === 'returned')
+                  {/* Sending can't be undone from here: the batch locks until Central
+                      Office returns it. So Send runs checkSend first, then restates the
+                      batch before it goes. */}
+                  <ConfirmAction
+                    open={confirmSendOpen}
+                    onOpenChange={(next) =>
+                      setConfirmSendOpen(next ? checkSend() : false)
                     }
+                    title={
+                      isResend
+                        ? `Send ${batch.id} to Central Office again?`
+                        : `Send ${batch.id} to Central Office?`
+                    }
+                    description={
+                      isResend
+                        ? `${scholarCount}, ${batch.benefits.join('; ')}, with your corrections. Central Office checks it again, and you can't change it unless they return it again.`
+                        : `${scholarCount}, ${batch.benefits.join('; ')}, with the amounts you entered. ${batch.totalCount === 1 ? 'The scholar sees' : 'These scholars see'} "Sent to Central Office" on their status. You can't change the batch unless Central Office returns it.`
+                    }
+                    confirmLabel={sendLabel}
+                    onConfirm={() => sendBatchToCentral(batch.id, isResend)}
                   >
-                    {batch.status === 'returned'
-                      ? 'Send it again'
-                      : 'Send to Central Office'}
-                  </Button>
+                    <Button type="button">{sendLabel}</Button>
+                  </ConfirmAction>
                   <Button
                     type="button"
                     variant="outline"
@@ -342,6 +604,11 @@ export function RegionalReleaseBatch() {
                   >
                     Save the draft
                   </Button>
+                  {sendError && (
+                    <p role="alert" className="w-full text-sm text-destructive">
+                      {sendError}
+                    </p>
+                  )}
                 </div>
               )}
             </>
@@ -358,7 +625,8 @@ export function RegionalReleaseBatch() {
                 <button
                   key={b.id}
                   type="button"
-                  onClick={() => setSelectedId(b.id)}
+                  aria-current={batch?.id === b.id ? 'true' : undefined}
+                  onClick={() => openBatch(b.id)}
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition-colors ${
                     batch?.id === b.id
                       ? 'bg-accent text-accent-foreground'
@@ -367,7 +635,10 @@ export function RegionalReleaseBatch() {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-mono text-sm font-medium">{b.id}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p
+                      className="line-clamp-2 text-xs text-muted-foreground"
+                      title={b.benefits.join(', ')}
+                    >
                       {b.benefits.join(', ')}
                     </p>
                   </div>
@@ -375,7 +646,7 @@ export function RegionalReleaseBatch() {
                     status={b.status}
                     label={
                       b.status === 'released'
-                        ? `Released ${b.releasedDate.split(' ')[0]}`
+                        ? `Released ${b.releasedDate.split(' ')[0]} ${(b.releasedDate.split(' ')[1] || '').slice(0, 3)}`
                         : undefined
                     }
                   />
@@ -395,14 +666,14 @@ export function RegionalRemittance() {
 
   const [schoolId, setSchoolId] = useState('citu')
   const [term, setTerm] = useState('1st Semester, AY 2026–2027')
-  const [number, setNumber] = useState('LDDAP-ADA 2026-10-0420')
+  const [number, setNumber] = useState('LDDAP-ADA 2026-09-0420')
   const [amount, setAmount] = useState('₱920,000')
   const [proofName, setProofName] = useState('')
   const [chosenScholars, setChosenScholars] = useState(['s-bea', 's-jomar', 's-kristine'])
 
   const activeDisputed =
     mode !== 'record' ? data.remittances.find((r) => r.id === mode) : null
-  const [fixNumber, setFixNumber] = useState('LDDAP-ADA 2026-10-0398')
+  const [fixNumber, setFixNumber] = useState('LDDAP-ADA 2026-09-0398')
   const [fixAmount, setFixAmount] = useState('₱540,000')
 
   const selectedSchool = data.schools.find((s) => s.id === schoolId)
@@ -422,7 +693,7 @@ export function RegionalRemittance() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           {mode === 'record' && (
             <Card>
@@ -430,7 +701,7 @@ export function RegionalRemittance() {
                 <CardTitle>Record a remittance</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="rem-school">School</Label>
                     <Select value={schoolId} onValueChange={setSchoolId}>
@@ -504,7 +775,7 @@ export function RegionalRemittance() {
                   </label>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/30 px-4 py-3">
                   <div className="text-sm">
                     <span className="font-medium">{chosenScholars.length}</span> of{' '}
                     {selectedSchool?.short}'s {selectedSchool?.scholarsCount || 0}{' '}
@@ -532,7 +803,7 @@ export function RegionalRemittance() {
                           .map((s) => (
                             <label
                               key={s.id}
-                              className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/40"
+                              className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/40 touch:min-h-11"
                             >
                               <Checkbox
                                 checked={chosenScholars.includes(s.id)}
@@ -556,9 +827,13 @@ export function RegionalRemittance() {
                   </Dialog>
                 </div>
 
-                <Button
-                  type="button"
-                  onClick={() =>
+                {/* Money leaves DOST here, so it asks first, like "Send to Central
+                    Office" on a release batch: the same weight, the same pattern. */}
+                <ConfirmAction
+                  title={`Send ${number} to ${selectedSchool?.short}?`}
+                  description={`${amount} for ${chosenScholars.length || 12} scholars, ${term}, with ${proofName || 'LDDAP-ADA, 2 pages'} as proof. ${selectedSchool?.short}'s coordinator checks it against the school's billing, then confirms it or disputes it.`}
+                  confirmLabel={`Send to ${selectedSchool?.short}`}
+                  onConfirm={() =>
                     recordNewRemittance({
                       schoolId,
                       term,
@@ -569,8 +844,8 @@ export function RegionalRemittance() {
                     })
                   }
                 >
-                  Send to {selectedSchool?.short}
-                </Button>
+                  <Button type="button">Send to {selectedSchool?.short}</Button>
+                </ConfirmAction>
               </CardContent>
             </Card>
           )}
@@ -582,7 +857,7 @@ export function RegionalRemittance() {
                   <AlertTriangle className="size-4" />
                   <AlertTitle>
                     Disputed by {activeDisputed.schoolName} on{' '}
-                    {activeDisputed.disputeDate || '6 Oct'}
+                    {activeDisputed.disputeDate || '6 Sep'}
                   </AlertTitle>
                   <AlertDescription>
                     “{activeDisputed.disputeReason}” Correct the remittance, then send it
@@ -599,7 +874,7 @@ export function RegionalRemittance() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>School</Label>
                       <Input
@@ -633,10 +908,10 @@ export function RegionalRemittance() {
                       />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg border px-4 py-2.5 text-sm">
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 px-4 py-2.5 text-sm">
                     <button
                       type="button"
-                      className="font-medium text-primary underline-offset-4 hover:underline"
+                      className="font-medium text-primary-text underline-offset-4 hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
                       onClick={() =>
                         showToast(
                           `Opened ${activeDisputed.proofLabel} from private storage.`,
@@ -684,6 +959,7 @@ export function RegionalRemittance() {
                 <button
                   key={r.id}
                   type="button"
+                  aria-current={mode === r.id ? 'true' : undefined}
                   onClick={() => {
                     setMode(r.id)
                     setFixNumber(r.number)
@@ -696,8 +972,13 @@ export function RegionalRemittance() {
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{r.schoolName}</p>
-                    <p className="truncate font-mono text-xs text-muted-foreground">
+                    <p className="line-clamp-2 text-sm font-medium" title={r.schoolName}>
+                      {r.schoolName}
+                    </p>
+                    <p
+                      className="line-clamp-2 font-mono text-xs text-muted-foreground"
+                      title={`${r.id} · ${r.term}`}
+                    >
                       {r.id} · {r.term}
                     </p>
                   </div>
@@ -740,7 +1021,7 @@ export function RegionalBenefitProposal() {
         description="Ask Central Office to change a benefit, a rule, or one scholar's benefits. Nothing changes until Central Office approves."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Propose a change</CardTitle>
@@ -779,7 +1060,7 @@ export function RegionalBenefitProposal() {
                   ].map((opt) => (
                     <label
                       key={opt}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm hover:bg-muted/40"
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm hover:bg-muted/40 touch:min-h-11"
                     >
                       <RadioGroupItem value={opt} />
                       {opt}
@@ -796,8 +1077,11 @@ export function RegionalBenefitProposal() {
                       ? 'Benefit'
                       : 'Rule'}
                 </Label>
-                <Input
+                {/* Wraps instead of scrolling, so a long target shows in full on a phone. */}
+                <Textarea
                   id="prop-target"
+                  rows={1}
+                  className="min-h-0 resize-none touch:min-h-11"
                   value={target}
                   onChange={(e) => setTarget(e.target.value)}
                 />
@@ -835,12 +1119,12 @@ export function RegionalBenefitProposal() {
             <CardHeader>
               <CardTitle>DOST-VII's proposals</CardTitle>
             </CardHeader>
-            <CardContent className="divide-y p-0">
+            <CardContent className="divide-y border-t p-0">
               {data.proposals
                 .filter((p) => p.region === 'DOST-VII')
                 .map((p) => (
                   <div
-                    className="flex items-start justify-between gap-2 px-6 py-3.5"
+                    className="flex items-start justify-between gap-2 px-4 py-3.5"
                     key={p.id}
                   >
                     <div className="min-w-0 space-y-0.5">
@@ -897,13 +1181,13 @@ export function RegionalSchools() {
         description="The schools DOST-VII supervises, each with its own portal."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>{data.schools.length} schools</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="card-flush overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -926,7 +1210,7 @@ export function RegionalSchools() {
                         {s.coordinator || (
                           <button
                             type="button"
-                            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                            className="text-sm font-medium text-primary-text underline-offset-4 hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
                             onClick={() =>
                               navigate('regional-accounts', {
                                 tab: 'coordinators',
@@ -1019,9 +1303,11 @@ export function RegionalAccounts() {
   )
   const [schoolFilter, setSchoolFilter] = useState('all')
 
-  const [schEmail, setSchEmail] = useState('ella.ramos@example.test')
-  const [schName, setSchName] = useState('Ella Ramos')
-  const [schNum, setSchNum] = useState('2026-07-00112')
+  // Prefilled with someone new, so the first click creates an account rather than a
+  // second Ella Ramos (she is already in the table, as the high-fidelity screen shows her).
+  const [schEmail, setSchEmail] = useState('rina.cabrera@example.test')
+  const [schName, setSchName] = useState('Rina Cabrera')
+  const [schNum, setSchNum] = useState('2026-07-00131')
   const [schSchool, setSchSchool] = useState('CIT-U')
   const [schAwardYear, setSchAwardYear] = useState('2026')
   const [schYearLevel, setSchYearLevel] = useState('1st year')
@@ -1031,6 +1317,41 @@ export function RegionalAccounts() {
   const [coordEmail, setCoordEmail] = useState('mark.villanueva@example.test')
   const [coordName, setCoordName] = useState('Mark Villanueva')
   const [coordSchool, setCoordSchool] = useState('Liloan Polytechnic College')
+
+  // Both forms check the same two things before creating: a name, and an email that no
+  // other account uses (one email is one sign-in). Each message sits under its field.
+  const [formErr, setFormErr] = useState<Record<string, string>>({})
+  const emailProblem = (email: string) => {
+    const typed = email.trim().toLowerCase()
+    if (!typed) return 'Enter the email the person signs in with.'
+    const taken = [...data.staffAccounts, ...data.scholars, ...data.coordinators].find(
+      (a) => (a.email || '').toLowerCase() === typed,
+    )
+    return taken
+      ? `${email.trim()} already has an account (${taken.name}). Use another email.`
+      : ''
+  }
+  const checkForm = (prefix: string, email: string, name: string) => {
+    const errs = {
+      [`${prefix}-email`]: emailProblem(email),
+      [`${prefix}-name`]: name.trim() ? '' : 'Enter the full name.',
+    }
+    setFormErr(errs)
+    const first = Object.keys(errs).find((k) => errs[k])
+    if (first) document.getElementById(`acc-${first}`)?.focus()
+    return !first
+  }
+  // The invalid marking and message for one field, by its id (without "acc-").
+  const fieldErr = (key: string) => ({
+    'aria-invalid': formErr[key] ? true : undefined,
+    'aria-describedby': formErr[key] ? `acc-${key}-err` : undefined,
+  })
+  const errLine = (key: string) =>
+    formErr[key] ? (
+      <p id={`acc-${key}-err`} role="alert" className="text-xs text-destructive">
+        {formErr[key]}
+      </p>
+    ) : null
 
   const visibleScholars =
     schoolFilter === 'all'
@@ -1052,13 +1373,16 @@ export function RegionalAccounts() {
         </TabsList>
 
         <TabsContent value="scholars">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>{visibleScholars.length} scholars shown</CardTitle>
                   <Select value={schoolFilter} onValueChange={setSchoolFilter}>
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger
+                      className="w-48"
+                      aria-label="Filter scholars by school"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1073,7 +1397,7 @@ export function RegionalAccounts() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto rounded-lg border">
+                <div className="card-flush overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -1120,16 +1444,20 @@ export function RegionalAccounts() {
                     type="email"
                     id="acc-sch-email"
                     value={schEmail}
+                    {...fieldErr('sch-email')}
                     onChange={(e) => setSchEmail(e.target.value)}
                   />
+                  {errLine('sch-email')}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="acc-sch-name">Full name</Label>
                   <Input
                     id="acc-sch-name"
                     value={schName}
+                    {...fieldErr('sch-name')}
                     onChange={(e) => setSchName(e.target.value)}
                   />
+                  {errLine('sch-name')}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="acc-sch-num">DOST scholar number</Label>
@@ -1204,10 +1532,11 @@ export function RegionalAccounts() {
                 <Button
                   type="button"
                   className="w-full"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!checkForm('sch', schEmail, schName)) return
                     addScholarAccount({
-                      email: schEmail,
-                      name: schName,
+                      email: schEmail.trim(),
+                      name: schName.trim(),
                       scholarNumber: schNum,
                       school: schSchool,
                       awardYear: schAwardYear,
@@ -1215,7 +1544,11 @@ export function RegionalAccounts() {
                       programme: schProgramme,
                       scholarshipType: schType,
                     })
-                  }
+                    // Cleared for the next applicant, so a second click can't repeat it.
+                    setSchEmail('')
+                    setSchName('')
+                    setSchNum('')
+                  }}
                 >
                   Create the account
                 </Button>
@@ -1225,13 +1558,13 @@ export function RegionalAccounts() {
         </TabsContent>
 
         <TabsContent value="coordinators">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>{data.coordinators.length} coordinators</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto rounded-lg border">
+                <div className="card-flush overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -1274,16 +1607,20 @@ export function RegionalAccounts() {
                     type="email"
                     id="acc-coord-email"
                     value={coordEmail}
+                    {...fieldErr('coord-email')}
                     onChange={(e) => setCoordEmail(e.target.value)}
                   />
+                  {errLine('coord-email')}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="acc-coord-name">Full name</Label>
                   <Input
                     id="acc-coord-name"
                     value={coordName}
+                    {...fieldErr('coord-name')}
                     onChange={(e) => setCoordName(e.target.value)}
                   />
+                  {errLine('coord-name')}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="acc-coord-school">School</Label>
@@ -1304,13 +1641,16 @@ export function RegionalAccounts() {
                 <Button
                   type="button"
                   className="w-full"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!checkForm('coord', coordEmail, coordName)) return
                     addCoordinatorAccount({
-                      email: coordEmail,
-                      name: coordName,
+                      email: coordEmail.trim(),
+                      name: coordName.trim(),
                       school: coordSchool,
                     })
-                  }
+                    setCoordEmail('')
+                    setCoordName('')
+                  }}
                 >
                   Create the account
                 </Button>
@@ -1329,7 +1669,7 @@ export function RegionalTransfer() {
   const selectedScholar =
     data.scholars.find((s) => s.id === scholarId) || data.scholars[0]
   const [newSchool, setNewSchool] = useState('Lapu Science College')
-  const [date, setDate] = useState('1 October 2026')
+  const [date, setDate] = useState('20 September 2026')
 
   return (
     <div className="space-y-6">
@@ -1339,7 +1679,7 @@ export function RegionalTransfer() {
         description="Record a scholar's move to another school."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Record a transfer</CardTitle>
@@ -1361,7 +1701,7 @@ export function RegionalTransfer() {
               </Select>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-4 py-2.5 text-sm">
+            <div className="flex items-center justify-between rounded-lg bg-muted/40 px-4 py-2.5 text-sm">
               <span className="text-muted-foreground">Now at</span>
               <span className="font-medium">{selectedScholar?.school}</span>
             </div>
@@ -1396,10 +1736,12 @@ export function RegionalTransfer() {
 
             <div className="space-y-1.5">
               <Label htmlFor="tr-recorded">Recorded as</Label>
-              <Input
+              {/* Wraps instead of scrolling, so the whole value shows on a phone. */}
+              <Textarea
                 id="tr-recorded"
                 readOnly
-                className="bg-muted text-muted-foreground"
+                rows={1}
+                className="min-h-0 resize-none bg-muted text-muted-foreground touch:min-h-11"
                 value="An amendment to the scholar's Agreement: transfer of school"
               />
             </div>
@@ -1418,9 +1760,9 @@ export function RegionalTransfer() {
             <CardHeader>
               <CardTitle>Recent transfers</CardTitle>
             </CardHeader>
-            <CardContent className="divide-y p-0">
+            <CardContent className="divide-y border-t p-0">
               {data.transfers.map((t, idx) => (
-                <div className="space-y-0.5 px-6 py-3.5" key={idx}>
+                <div className="space-y-0.5 px-4 py-3.5" key={idx}>
                   <p className="text-sm font-medium">{t.scholar}</p>
                   <p className="text-xs text-muted-foreground">{t.detail}</p>
                 </div>
