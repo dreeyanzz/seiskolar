@@ -36,6 +36,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -47,8 +48,21 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
+// Whether one grade line passes, as the status badge both grade-line layouts show
+// (the stacked phone list and the table from 640px up). FR-ADM-003: a line may be shown
+// as passing; the screen never declares standing.
+function PassesBadge({ passes }: { passes: boolean | null }) {
+  if (passes === null) return <StatusBadge status="off" label="Not yet" />
+  return passes ? (
+    <StatusBadge status="ok" label="Yes" />
+  ) : (
+    <StatusBadge status="bad" label="No" />
+  )
+}
+
 export function ScholarDashboard() {
   const { data, navigate } = useStore()
+  const release = scholarRelease(data)
   const beaFilings = data.filings.filter((f) => f.scholarId === 's-bea')
   const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
   const regReq = data.requirementNames.reg
@@ -77,7 +91,7 @@ export function ScholarDashboard() {
         badge={
           <StatusBadge
             status={allCleared ? 'verified' : 'submitted'}
-            label={`${verifiedCount} of ${mandatoryItems.length} cleared`}
+            label={`${verifiedCount} of ${mandatoryItems.length} verified`}
           />
         }
       />
@@ -85,8 +99,8 @@ export function ScholarDashboard() {
       {term?.deadline && (
         <>
           {allCleared ? (
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
               <AlertTitle>Everything cleared for this term</AlertTitle>
               <AlertDescription>
                 All mandatory documents are verified before {term.deadline}. Your name is
@@ -94,9 +108,9 @@ export function ScholarDashboard() {
               </AlertDescription>
             </Alert>
           ) : returnedFiling ? (
-            <Alert className="border-amber-500/35 bg-amber-500/10">
-              <Clock className="size-4 text-amber-600 dark:text-amber-400" />
-              <AlertTitle>{term.daysLeftText || '9 days left'}</AlertTitle>
+            <Alert variant="warning">
+              <Clock className="size-4" />
+              <AlertTitle>{term.daysLeftText || '10 days left'}</AlertTitle>
               <AlertDescription>
                 Your {data.requirementNames[returnedFiling.requirementKey]?.schoolName}{' '}
                 came back for correction. Documents not cleared by {term.deadline} are
@@ -106,7 +120,7 @@ export function ScholarDashboard() {
           ) : (
             <Alert>
               <Clock className="size-4" />
-              <AlertTitle>{term.daysLeftText || '9 days left'}</AlertTitle>
+              <AlertTitle>{term.daysLeftText || '10 days left'}</AlertTitle>
               <AlertDescription>
                 Your filings are waiting for DOST-VII to check. Documents not cleared by{' '}
                 {term.deadline} are checked with a later batch.
@@ -116,7 +130,7 @@ export function ScholarDashboard() {
         </>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
             <CardHeader className="pb-3">
@@ -124,16 +138,16 @@ export function ScholarDashboard() {
                 <div>
                   <CardTitle>What to file this term</CardTitle>
                   <CardDescription>
-                    Select a requirement to upload a file or inspect reviewer notes.
+                    Select a requirement to upload a file or read why it came back.
                   </CardDescription>
                 </div>
                 <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                  {pct}% complete
+                  {pct}% verified
                 </span>
               </div>
               <Progress value={pct} className="mt-2 h-1.5" />
             </CardHeader>
-            <CardContent className="divide-y p-0">
+            <CardContent className="divide-y border-t p-0">
               {enabledItems.map((filing) => {
                 const names = filing.requirementKey === 'reg' ? regReq : gradesReq
                 const isMandatory =
@@ -155,7 +169,7 @@ export function ScholarDashboard() {
                         req: filing.requirementKey,
                       })
                     }
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-muted/50"
+                    className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-muted/50"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="text-sm font-medium text-foreground">
@@ -183,11 +197,18 @@ export function ScholarDashboard() {
             <CardHeader>
               <CardTitle>Where your stipend is</CardTitle>
               <CardDescription>
-                Each release you are in, your tuition settlement, and your benefits'
-                ceilings.
+                The current step of your {release.batchCurrent?.term || 'term'} release,
+                as DOST recorded it.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              {/* The same step the Status screen marks as current (scholarRelease), so
+                  home and Status never disagree. No step predicts a date. */}
+              <div className="space-y-1.5">
+                <StatusBadge status={release.statusKey} label={release.statusLabel} />
+                <p className="text-sm font-medium">{release.current.title}</p>
+                <p className="text-xs text-muted-foreground">{release.current.when}</p>
+              </div>
               <Button
                 variant="outline"
                 className="w-full justify-between"
@@ -219,8 +240,14 @@ export function ScholarRequirement() {
     sizeLabel: string
   } | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  // formError is shown next to "File it" (where the scholar is when it happens);
+  // fileError is shown under the drop zone (where the file was chosen).
   const [formError, setFormError] = useState('')
+  const [fileError, setFileError] = useState('')
+  // After a failed "File it", the subject lines that stop it are marked on the field.
+  const [attempted, setAttempted] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
 
   const lowest = parseFloat(citu.gradingLowest) || 1.0
   const highest = parseFloat(citu.gradingHighest) || 5.0
@@ -256,7 +283,9 @@ export function ScholarRequirement() {
   }, [lines, lowest, highest, passing, higherIsBetter, threshold])
 
   const isVerified = filing.state === 'verified'
-  const canEdit = !isVerified
+  // A scholar can file while nothing is filed, after a return, or again while it still
+  // waits unclaimed; not while DOST-VII holds the claim (FR-CHK-002) or once verified.
+  const canEdit = !isVerified && filing.state !== 'under_review'
 
   const handleFilePick = (file?: File) => {
     if (!file) return
@@ -269,15 +298,16 @@ export function ScholarRequirement() {
     ]
     const extOk = /\.(pdf|jpe?g|png|heic|webp)$/i.test(file.name)
     if (!allowed.includes(file.type) && !extOk) {
-      setFormError(
+      setFileError(
         'Choose a PDF, JPEG, PNG, HEIC, or WebP scan (other file types are not accepted).',
       )
       return
     }
     if (file.size > 10 * 1024 * 1024) {
-      setFormError('File exceeds 10 MB. Upload a smaller scan.')
+      setFileError('File exceeds 10 MB. Upload a smaller scan.')
       return
     }
+    setFileError('')
     setFormError('')
     const mb = Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)
     setSelectedFile({
@@ -303,30 +333,61 @@ export function ScholarRequirement() {
     setLines((prev) => prev.filter((_, i) => i !== idx))
   }
 
+  // Puts the keyboard (and the screen) on the first visible field marked invalid, so a
+  // scholar at the bottom of a long phone page sees what stopped "File it".
+  const focusFirstInvalid = () => {
+    window.setTimeout(() => {
+      const fields = Array.from(
+        document.querySelectorAll<HTMLElement>('main [aria-invalid="true"]'),
+      )
+      const first = fields.find((el) => el.offsetParent !== null)
+      first?.focus()
+      first?.scrollIntoView({ block: 'center' })
+    }, 0)
+  }
+
   const handleSubmitFiling = () => {
+    // A filing is a file: "File it" never files without a newly chosen scan, so a
+    // returned copy can't be "fixed" by filing nothing new.
+    if (!selectedFile) {
+      setFormError(
+        'Choose the scan to file first: drop it in "The file" above, or use the sample scan.',
+      )
+      window.setTimeout(() => {
+        document.getElementById('scan-drop-zone')?.scrollIntoView({ block: 'center' })
+        document.getElementById('scan-choose')?.focus({ preventScroll: true })
+      }, 0)
+      return
+    }
     if (reqKey === 'grades') {
       const hasInvalid = computed.evaluated.some(
         (l) => !l.code.trim() || !l.validUnits || !l.validGrade,
       )
       if (hasInvalid) {
+        setAttempted(true)
         setFormError(
-          `Check each subject line: enter a subject code, units between 0 and 15, and a grade within CIT-U's ${citu.gradingLowest} to ${citu.gradingHighest} scale.`,
+          `Fix the subject lines marked in red: each needs a subject code, units between 0 and 15, and a grade within CIT-U's ${citu.gradingLowest} to ${citu.gradingHighest} scale.`,
         )
+        focusFirstInvalid()
         return
       }
     }
     setFormError('')
-    const chosenName =
-      selectedFile?.name ||
-      (reqKey === 'grades' ? 'ctc-grades-v2-clear.pdf' : 'study-load-2026-1.pdf')
-    const chosenSize = selectedFile?.sizeLabel || 'PDF · 2.1 MB'
+    setAttempted(false)
     submitFiling({
       filingId: filing.id,
-      fileName: chosenName,
-      fileSize: chosenSize,
+      fileName: selectedFile.name,
+      fileSize: selectedFile.sizeLabel,
       gradeLines: lines,
     })
+    // The next "File it" needs another new scan.
+    setSelectedFile(null)
   }
+
+  // Lines that can't count toward the weighted average yet (missing or out-of-scale).
+  const notCounted = computed.evaluated.filter(
+    (l) => !(l.validUnits && l.validGrade),
+  ).length
 
   return (
     <div className="space-y-6">
@@ -340,11 +401,15 @@ export function ScholarRequirement() {
 
       <PageHeader
         title={names.schoolName}
-        description={`DOST calls it the ${names.dostName} · ${filing.mandatory ? 'Mandatory' : 'Optional'}`}
+        description={`DOST calls it the ${names.dostName} · ${filing.mandatory ? 'Mandatory' : 'Optional'}${
+          isVerified || !term?.deadline
+            ? ''
+            : ` · Due ${term.deadline}${term.daysLeftText ? `, ${term.daysLeftText}` : ''}`
+        }`}
         badge={<StatusBadge status={filing.state} />}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
           {filing.state === 'returned' && (
             <Alert variant="destructive">
@@ -354,8 +419,8 @@ export function ScholarRequirement() {
                 {(filing.returnReason || 'illegible').toLowerCase()}
               </AlertTitle>
               <AlertDescription>
-                “{filing.returnRemarks}” File a corrected copy. Your earlier copy stays on
-                record.
+                {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}File a corrected
+                copy. Your earlier copy stays on record.
               </AlertDescription>
             </Alert>
           )}
@@ -382,20 +447,12 @@ export function ScholarRequirement() {
           )}
 
           {isVerified && (
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-              <AlertTitle>Verified on {filing.verifiedDate || '24 September'}</AlertTitle>
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
+              <AlertTitle>Verified on {filing.verifiedDate || '20 September'}</AlertTitle>
               <AlertDescription>
                 Nothing more to do for this requirement. It can no longer be changed.
               </AlertDescription>
-            </Alert>
-          )}
-
-          {formError && (
-            <Alert variant="destructive" role="alert">
-              <AlertTriangle className="size-4" />
-              <AlertTitle>Cannot submit yet</AlertTitle>
-              <AlertDescription>{formError}</AlertDescription>
             </Alert>
           )}
 
@@ -409,15 +466,11 @@ export function ScholarRequirement() {
               </CardHeader>
               <CardContent>
                 <div
-                  role="button"
-                  tabIndex={0}
+                  id="scan-drop-zone"
+                  // The whole box opens the file picker for a mouse and takes a dropped
+                  // file; keyboard and screen-reader users use the Choose a file button
+                  // inside it, so no button sits inside another button.
                   onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      fileInputRef.current?.click()
-                    }
-                  }}
                   onDragOver={(e) => {
                     e.preventDefault()
                     setDragOver(true)
@@ -454,28 +507,52 @@ export function ScholarRequirement() {
                       ? selectedFile.sizeLabel
                       : 'PDF, JPEG, PNG, HEIC or WebP · up to 10 MB'}
                   </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-2"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setFormError('')
-                      setSelectedFile({
-                        name:
-                          reqKey === 'grades'
-                            ? 'ctc-grades-v2-clear.pdf'
-                            : 'study-load-2026-1.pdf',
-                        sizeLabel: 'PDF · 2.1 MB',
-                      })
-                      showToast('Attached sample clear scan for prototype.')
-                    }}
-                  >
-                    <FileText className="mr-1.5 size-3.5" />
-                    Use clear sample scan
-                  </Button>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      id="scan-choose"
+                      type="button"
+                      size="sm"
+                      aria-describedby={fileError ? 'scan-file-error' : undefined}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        fileInputRef.current?.click()
+                      }}
+                    >
+                      <Upload className="mr-1.5 size-3.5" />
+                      Choose a file
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setFormError('')
+                        setFileError('')
+                        setSelectedFile({
+                          name:
+                            reqKey === 'grades'
+                              ? 'ctc-grades-v2-clear.pdf'
+                              : 'study-load-2026-1.pdf',
+                          sizeLabel: 'PDF · 2.1 MB',
+                        })
+                        showToast('Attached sample clear scan for prototype.')
+                      }}
+                    >
+                      <FileText className="mr-1.5 size-3.5" />
+                      Use clear sample scan
+                    </Button>
+                  </div>
                 </div>
+                {fileError && (
+                  <p
+                    id="scan-file-error"
+                    role="alert"
+                    className="mt-2 text-xs font-medium text-destructive"
+                  >
+                    {fileError}
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}
@@ -500,7 +577,103 @@ export function ScholarRequirement() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="overflow-x-auto rounded-lg border">
+                {/* Phones (under 640px): one stacked block per grade line, so the subject,
+                    units, grade and "passes?" all fit without scrolling sideways. The
+                    table below takes over from 640px up. Both read and write the same lines. */}
+                <ol className="card-flush divide-y sm:hidden" aria-label="Grade lines">
+                  {computed.evaluated.map((row, idx) => (
+                    <li key={idx} className="space-y-3 px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                          {idx + 1}
+                        </span>
+                        {canEdit ? (
+                          <Input
+                            value={row.code}
+                            aria-label={`Line ${idx + 1}, subject code`}
+                            aria-invalid={attempted && !row.code.trim()}
+                            placeholder="Subject code"
+                            className="flex-1 font-mono uppercase"
+                            onChange={(e) => updateLine(idx, 'code', e.target.value)}
+                          />
+                        ) : (
+                          <span className="flex-1 font-mono text-sm">{row.code}</span>
+                        )}
+                        {canEdit && lines.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Remove line ${idx + 1}`}
+                            onClick={() => removeLine(idx)}
+                          >
+                            <Trash2 className="size-4 text-muted-foreground" />
+                          </Button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3 pl-7">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={`grade-line-${idx}-units`}
+                            className="text-xs font-normal text-muted-foreground"
+                          >
+                            Units
+                          </Label>
+                          {canEdit ? (
+                            <Input
+                              id={`grade-line-${idx}-units`}
+                              inputMode="decimal"
+                              value={row.units}
+                              aria-invalid={attempted && !row.validUnits}
+                              className="text-right font-mono tabular-nums"
+                              onChange={(e) => updateLine(idx, 'units', e.target.value)}
+                            />
+                          ) : (
+                            <p
+                              id={`grade-line-${idx}-units`}
+                              className="font-mono text-sm tabular-nums"
+                            >
+                              {row.units}
+                            </p>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={`grade-line-${idx}-grade`}
+                            className="text-xs font-normal text-muted-foreground"
+                          >
+                            Grade
+                          </Label>
+                          {canEdit ? (
+                            <Input
+                              id={`grade-line-${idx}-grade`}
+                              inputMode="decimal"
+                              value={row.grade}
+                              aria-invalid={attempted && !row.validGrade}
+                              className="text-right font-mono tabular-nums"
+                              onChange={(e) => updateLine(idx, 'grade', e.target.value)}
+                            />
+                          ) : (
+                            <p
+                              id={`grade-line-${idx}-grade`}
+                              className="font-mono text-sm tabular-nums"
+                            >
+                              {row.grade}
+                            </p>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-xs text-muted-foreground">Passes?</p>
+                          <div className="flex h-11 items-center">
+                            <PassesBadge passes={row.passes} />
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+
+                <div className="hidden card-flush overflow-x-auto sm:block">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -523,6 +696,7 @@ export function ScholarRequirement() {
                               <Input
                                 value={row.code}
                                 aria-label={`Line ${idx + 1}, subject code`}
+                                aria-invalid={attempted && !row.code.trim()}
                                 className="h-8 min-w-[110px] font-mono text-xs uppercase"
                                 onChange={(e) => updateLine(idx, 'code', e.target.value)}
                               />
@@ -535,6 +709,7 @@ export function ScholarRequirement() {
                               <Input
                                 inputMode="decimal"
                                 value={row.units}
+                                aria-invalid={attempted && !row.validUnits}
                                 aria-label={`Line ${idx + 1}, units`}
                                 className="ml-auto h-8 w-20 text-right font-mono text-xs tabular-nums"
                                 onChange={(e) => updateLine(idx, 'units', e.target.value)}
@@ -550,6 +725,7 @@ export function ScholarRequirement() {
                               <Input
                                 inputMode="decimal"
                                 value={row.grade}
+                                aria-invalid={attempted && !row.validGrade}
                                 aria-label={`Line ${idx + 1}, grade`}
                                 className="ml-auto h-8 w-24 text-right font-mono text-xs tabular-nums"
                                 onChange={(e) => updateLine(idx, 'grade', e.target.value)}
@@ -561,13 +737,7 @@ export function ScholarRequirement() {
                             )}
                           </TableCell>
                           <TableCell>
-                            {row.passes === null ? (
-                              <StatusBadge status="off" label="Not yet" />
-                            ) : row.passes ? (
-                              <StatusBadge status="ok" label="Yes" />
-                            ) : (
-                              <StatusBadge status="bad" label="No" />
-                            )}
+                            <PassesBadge passes={row.passes} />
                           </TableCell>
                           {canEdit && (
                             <TableCell className="text-right">
@@ -590,43 +760,72 @@ export function ScholarRequirement() {
                   </Table>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-4 py-3">
                   <div>
                     <p className="text-sm font-medium">Weighted average</p>
                     <p className="text-xs text-muted-foreground">
+                      {/* Says what the threshold is in plain words. It compares the
+                          average only; it never declares standing (FR-ADM-003). */}
                       {citu.threshold
-                        ? `Agreement §VII.A threshold: ${citu.threshold} (${
+                        ? `Your scholarship asks for an average of ${citu.threshold} or ${
+                            higherIsBetter ? 'higher' : 'lower'
+                          } (Agreement §VII.A). ${
                             computed.meetsThreshold === null
-                              ? 'enter grades'
+                              ? 'Enter your grades to compare.'
                               : computed.meetsThreshold
-                                ? 'meets threshold'
-                                : 'below threshold'
-                          })`
-                        : 'No §VII.A threshold configured yet'}
+                                ? 'This average meets it.'
+                                : 'This average is below it.'
+                          }`
+                        : 'DOST-SEI Central Office has not set the minimum average for CIT-U yet.'}
                     </p>
                   </div>
-                  <span className="font-mono text-base font-semibold tabular-nums">
-                    {computed.avg !== null
-                      ? `${computed.avg.toFixed(4)} · ${computed.totalUnits} units`
-                      : 'Not yet'}
-                  </span>
+                  <div className="text-right">
+                    <span className="font-mono text-base font-semibold tabular-nums">
+                      {computed.avg !== null
+                        ? `${computed.avg.toFixed(4)} · ${computed.totalUnits} units`
+                        : 'Not yet'}
+                    </span>
+                    {notCounted > 0 && computed.avg !== null && (
+                      <p className="text-xs text-muted-foreground">
+                        {notCounted === 1
+                          ? '1 line not counted yet'
+                          : `${notCounted} lines not counted yet`}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>
           )}
 
+          {/* On phones this bar stays pinned to the bottom of the screen while the
+              scholar scrolls the long requirement page, so "File it" and anything that
+              stopped it are always in reach. On wider screens it sits in the flow. */}
           {canEdit && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" onClick={handleSubmitFiling}>
-                File it
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate('scholar-dashboard')}
-              >
-                Cancel
-              </Button>
+            <div className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:bg-background/95 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:backdrop-blur">
+              {formError && (
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangle className="size-4" />
+                  <AlertTitle>Not filed yet</AlertTitle>
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  className="max-sm:flex-1"
+                  onClick={handleSubmitFiling}
+                >
+                  File it
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate('scholar-dashboard')}
+                >
+                  Cancel
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -641,18 +840,20 @@ export function ScholarRequirement() {
               {filing.versions.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing filed yet.</p>
               ) : (
-                filing.versions.map((v) => (
-                  <div
-                    key={v.version}
-                    className="flex items-start justify-between gap-3 rounded-lg border p-3"
-                  >
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-medium">Version {v.version}</p>
-                      <p className="text-xs text-muted-foreground">{v.summary}</p>
-                    </div>
-                    <StatusBadge status={v.state} />
-                  </div>
-                ))
+                <ol className="card-flush divide-y" aria-label="Versions">
+                  {filing.versions.map((v) => (
+                    <li
+                      key={v.version}
+                      className="flex items-start justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-medium">Version {v.version}</p>
+                        <p className="text-xs text-muted-foreground">{v.summary}</p>
+                      </div>
+                      <StatusBadge status={v.state} />
+                    </li>
+                  ))}
+                </ol>
               )}
             </CardContent>
           </Card>
@@ -668,7 +869,12 @@ export function ScholarRequirement() {
                 </div>
                 <Dialog>
                   <DialogTrigger asChild>
-                    <Button variant="ghost" size="icon-xs" title="Expand scan">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      title="Expand scan"
+                      aria-label="Expand scan"
+                    >
                       <Maximize2 className="size-3.5" />
                     </Button>
                   </DialogTrigger>
@@ -715,19 +921,33 @@ export function ScholarRequirement() {
   )
 }
 
-export function ScholarStatus() {
-  const { data } = useStore()
+// Where Bea's current-term release stands, worked out from the same records every other
+// role sees: her filings (cleared only when every mandatory one is verified), the current
+// DOST-VII batch, and CIT-U's tuition remittance. Used by Status and by the dashboard, so
+// the two never disagree. No step predicts a date (FR-REL-003).
+function scholarRelease(data) {
   const batchCurrent =
     data.releaseBatches.find((b) => b.id === 'VII-2026-014') || data.releaseBatches[0]
   const beaInBatch = batchCurrent?.scholars.find((s) => s.id === 's-bea')
-  const remittanceCurrent = data.remittances.find((r) => r.id === '2026-10-0412')
+  const remittanceCurrent = data.remittances.find((r) => r.id === '2026-09-0412')
   const beaTuition = remittanceCurrent?.scholars.find((s) => s.id === 's-bea')
 
-  const isSent = ['sent', 'approved', 'released'].includes(batchCurrent?.status)
-  const isApproved = ['approved', 'released'].includes(batchCurrent?.status)
-  const isReleased = batchCurrent?.status === 'released'
+  const mandatory = data.filings.filter((f) => f.scholarId === 's-bea' && f.mandatory)
+  const cleared = mandatory.length > 0 && mandatory.every((f) => f.state === 'verified')
+  const returned = mandatory.find((f) => f.state === 'returned')
+  const returnedName = returned
+    ? data.requirementNames[returned.requirementKey]?.schoolName
+    : ''
+  const verifiedDates = mandatory.map((f) => f.verifiedDate).filter(Boolean)
+  const clearedDate = cleared ? verifiedDates[verifiedDates.length - 1] || '20 Sep' : ''
+  const listedDate = (batchCurrent?.startedMeta || '').match(/\d{1,2} [A-Z][a-z]{2}/)?.[0]
 
-  const batchStatusKey = beaInBatch?.removed
+  const inList = Boolean(beaInBatch) && !beaInBatch?.removed
+  const isSent = inList && ['sent', 'approved', 'released'].includes(batchCurrent?.status)
+  const isApproved = inList && ['approved', 'released'].includes(batchCurrent?.status)
+  const isReleased = inList && batchCurrent?.status === 'released'
+
+  const statusKey = beaInBatch?.removed
     ? 'off'
     : isReleased
       ? 'released'
@@ -735,11 +955,12 @@ export function ScholarStatus() {
         ? 'approved'
         : isSent
           ? 'sent'
-          : batchCurrent?.status === 'returned'
-            ? 'returned'
-            : 'draft'
-
-  const batchStatusLabel = beaInBatch?.removed
+          : inList
+            ? 'draft'
+            : cleared
+              ? 'verified'
+              : 'pending'
+  const statusLabel = beaInBatch?.removed
     ? 'Moved to a later batch'
     : isReleased
       ? 'Released'
@@ -747,50 +968,59 @@ export function ScholarStatus() {
         ? 'Approved by Central Office'
         : isSent
           ? 'Sent to Central Office'
-          : batchCurrent?.status === 'returned'
-            ? 'Returned to Regional Office'
-            : 'In Regional Office draft'
+          : inList
+            ? "In the Regional Office's list"
+            : cleared
+              ? 'Cleared'
+              : 'Documents outstanding'
 
-  const releaseSteps = [
-    { status: 'done', title: 'Documents outstanding', when: 'Until 24 Sep' },
+  const steps = [
     {
-      status: 'done',
-      title: 'Cleared',
-      when: '24 Sep · every mandatory document verified',
+      status: cleared ? 'done' : 'now',
+      title: 'Documents outstanding',
+      when: cleared
+        ? `Until ${clearedDate}`
+        : returned
+          ? `Your ${returnedName} came back on ${returned.returnDateShort || '20 Sep'}. File a corrected copy by 30 September.`
+          : 'Due 30 September',
     },
     {
-      status: 'done',
+      status: cleared ? 'done' : 'todo',
+      title: 'Cleared',
+      when: cleared ? `${clearedDate} · every mandatory document verified` : 'Not yet',
+    },
+    {
+      status: inList ? 'done' : cleared ? 'now' : 'todo',
       title: "In the Regional Office's list",
-      when: '2 Oct · recorded by DOST-VII',
+      when: inList ? `${listedDate || 'Recorded'} · recorded by DOST-VII` : 'Not yet',
     },
     {
       status: isApproved ? 'done' : isSent ? 'now' : 'todo',
       title: 'Sent to Central Office',
-      when: isSent
-        ? `${batchCurrent.sentDate || '6 Oct'} · recorded by DOST-VII`
-        : 'Not sent yet',
+      when: isSent ? `${batchCurrent.sentDate} · recorded by DOST-VII` : 'Not yet',
     },
     {
       status: isReleased ? 'done' : isApproved ? 'now' : 'todo',
       title: 'Approved by Central Office',
       when: isApproved
-        ? `${batchCurrent.approvedDate || '9 Oct'} · ${batchCurrent.approvedBy}`
-        : 'Not recorded yet',
+        ? `${batchCurrent.approvedDate} · ${batchCurrent.approvedBy}`
+        : 'Not yet',
     },
     {
       status: isReleased ? 'done' : 'todo',
       title: 'Released by Central Office',
       when: isReleased
         ? `${batchCurrent.releasedDate} · LandBank credits your account after this`
-        : 'Not recorded yet',
+        : 'Not yet',
     },
   ]
+  const current = steps.find((s) => s.status === 'now') || steps[steps.length - 1]
 
   const tuitionSteps = [
     {
-      status: 'done',
+      status: remittanceCurrent?.sentDate ? 'done' : 'todo',
       title: 'DOST sent your 1st Semester tuition to CIT-U',
-      when: remittanceCurrent?.sentDate || '3 Oct',
+      when: remittanceCurrent?.sentDate || 'Not yet',
     },
     {
       status: beaTuition?.creditedDate ? 'done' : 'todo',
@@ -798,6 +1028,30 @@ export function ScholarStatus() {
       when: beaTuition?.creditedDate || 'Not credited yet',
     },
   ]
+
+  return {
+    batchCurrent,
+    beaInBatch,
+    inList,
+    statusKey,
+    statusLabel,
+    steps,
+    current,
+    tuitionSteps,
+  }
+}
+
+export function ScholarStatus() {
+  const { data } = useStore()
+  const {
+    batchCurrent,
+    beaInBatch,
+    inList,
+    statusKey: batchStatusKey,
+    statusLabel: batchStatusLabel,
+    steps: releaseSteps,
+    tuitionSteps,
+  } = scholarRelease(data)
 
   return (
     <div className="space-y-6">
@@ -807,7 +1061,7 @@ export function ScholarStatus() {
         description="Each step shows the date someone recorded it. No step predicts a date."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
@@ -836,17 +1090,24 @@ export function ScholarStatus() {
 
               <Separator />
 
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Requested by DOST-VII</p>
-                  <p className="text-xs text-muted-foreground">
-                    As the Regional Office recorded it. SEIskolar works out no amount.
-                  </p>
+              {inList ? (
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium">Requested by DOST-VII</p>
+                    <p className="text-xs text-muted-foreground">
+                      As the Regional Office recorded it.
+                    </p>
+                  </div>
+                  <span className="font-mono text-lg font-semibold tabular-nums">
+                    {beaInBatch?.amount}
+                  </span>
                 </div>
-                <span className="font-mono text-lg font-semibold tabular-nums">
-                  {beaInBatch?.amount || '₱32,000'}
-                </span>
-              </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No amount is requested for you yet. The Regional Office adds you to its
+                  list once every mandatory document for the term is verified.
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -867,7 +1128,7 @@ export function ScholarStatus() {
                 Released by Central Office on 14 July 2026. LandBank credits your account
                 after this; SEIskolar can't see that step.
               </p>
-              <div className="overflow-hidden rounded-lg border">
+              <div className="card-flush overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -906,7 +1167,9 @@ export function ScholarStatus() {
           <Card>
             <CardHeader>
               <CardTitle>Tuition</CardTitle>
-              <CardDescription>No amount is shown here.</CardDescription>
+              <CardDescription>
+                The amount is settled between DOST and CIT-U, so only the dates show here.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <StepTimeline steps={tuitionSteps} />
@@ -920,15 +1183,15 @@ export function ScholarStatus() {
                 Each a ceiling, payable subject to availability of funds (Agreement §VI).
               </CardDescription>
             </CardHeader>
-            <CardContent className="divide-y p-0">
+            <CardContent className="divide-y border-t p-0">
               {data.benefits.slice(0, 3).map((b) => (
                 <div
-                  className="flex items-center justify-between gap-2 px-6 py-3.5"
+                  className="flex items-center justify-between gap-2 px-4 py-3.5"
                   key={b.id}
                 >
                   <span className="text-sm font-medium">{b.name}</span>
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                    Up to {b.ceiling}{' '}
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    Up to <span className="font-mono tabular-nums">{b.ceiling}</span>{' '}
                     {b.frequency === 'Monthly'
                       ? '/ mo'
                       : b.frequency === 'Each academic year'

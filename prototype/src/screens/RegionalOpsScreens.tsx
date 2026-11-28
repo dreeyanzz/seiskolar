@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   History,
@@ -12,6 +11,13 @@ import {
 import { useStore } from '../context/StoreContext.jsx'
 import { RETURN_REASONS } from '../data/initialState.js'
 import { GradesDocument } from '../components/GradesDocument.jsx'
+import {
+  DEMO_TODAY_ISO,
+  countdownText,
+  daysFromToday,
+  isoToLong,
+  longToIso,
+} from '../lib/dates.ts'
 import {
   Breadcrumbs,
   PageHeader,
@@ -46,7 +52,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import {
   Table,
   TableBody,
@@ -78,7 +83,7 @@ export function RegionalHome() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -88,7 +93,7 @@ export function RegionalHome() {
         />
         <StatCard
           label="Filings waiting for a check"
-          value={33 + activeQueueCount}
+          value={activeQueueCount}
           icon={Inbox}
         />
       </div>
@@ -101,7 +106,7 @@ export function RegionalHome() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="card-flush overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -134,7 +139,7 @@ export function RegionalHome() {
                         {school.scholarsCount > 0 ? (
                           <button
                             type="button"
-                            className="text-left font-medium text-primary underline-offset-4 hover:underline"
+                            className="text-left font-medium text-primary-text underline-offset-4 hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
                             onClick={() =>
                               navigate('regional-queue', { school: school.id })
                             }
@@ -202,7 +207,12 @@ export function RegionalTermSetup() {
       grades: { enabled: true, mandatory: true },
     },
   )
-  const [deadline, setDeadline] = useState(activeTerm?.deadline || '')
+  // The deadline is picked as a real date (ISO in the input) and saved in the long form
+  // the other screens show. A new deadline can't be in the past; a past one that was
+  // already saved is kept as it is, so opening an old term doesn't flag it.
+  const savedDeadlineIso = longToIso(activeTerm?.deadline || '')
+  const [deadline, setDeadline] = useState(savedDeadlineIso)
+  const [deadlineError, setDeadlineError] = useState('')
 
   useEffect(() => {
     if (activeTerm) {
@@ -212,7 +222,8 @@ export function RegionalTermSetup() {
           grades: { enabled: false, mandatory: true },
         },
       )
-      setDeadline(activeTerm.deadline || '')
+      setDeadline(longToIso(activeTerm.deadline || ''))
+      setDeadlineError('')
     }
   }, [activeTerm?.id])
 
@@ -230,7 +241,7 @@ export function RegionalTermSetup() {
         description="Each school adds its own terms. For each one, choose what scholars file, and by when."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {activeTerm ? (
             <Card>
@@ -246,7 +257,7 @@ export function RegionalTermSetup() {
               <CardContent className="space-y-5">
                 <div className="space-y-2">
                   <Label>The checklist</Label>
-                  <div className="divide-y rounded-lg border">
+                  <div className="card-flush divide-y">
                     {(['reg', 'grades'] as const).map((key) => {
                       const req = data.requirementNames[key]
                       const item = checklist[key] || {
@@ -279,7 +290,7 @@ export function RegionalTermSetup() {
                             </div>
                           </label>
 
-                          <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                             <Checkbox
                               disabled={!item.enabled}
                               checked={item.mandatory}
@@ -303,26 +314,74 @@ export function RegionalTermSetup() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="term-setup-deadline">Compliance deadline</Label>
-                  <Input
-                    id="term-setup-deadline"
-                    placeholder="e.g. 30 September 2026 (leave blank for no deadline)"
-                    value={deadline}
-                    onChange={(e) => setDeadline(e.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    In Philippine time. Scholars see a countdown to it.
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      type="date"
+                      id="term-setup-deadline"
+                      className="w-auto"
+                      min={DEMO_TODAY_ISO}
+                      value={deadline}
+                      aria-invalid={deadlineError ? true : undefined}
+                      aria-describedby="term-setup-deadline-help"
+                      onChange={(e) => {
+                        setDeadline(e.target.value)
+                        setDeadlineError('')
+                      }}
+                    />
+                    {deadline && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setDeadline('')
+                          setDeadlineError('')
+                        }}
+                      >
+                        No deadline
+                      </Button>
+                    )}
+                  </div>
+                  {deadlineError ? (
+                    <p
+                      id="term-setup-deadline-help"
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {deadlineError}
+                    </p>
+                  ) : (
+                    <p
+                      id="term-setup-deadline-help"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {deadline
+                        ? `In Philippine time. Scholars see a countdown to it: ${countdownText(deadline)}.`
+                        : 'No deadline: scholars see the checklist without a countdown.'}
+                    </p>
+                  )}
                 </div>
 
                 <Button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (
+                      deadline &&
+                      deadline !== savedDeadlineIso &&
+                      daysFromToday(deadline) < 0
+                    ) {
+                      setDeadlineError(
+                        `Pick ${isoToLong(DEMO_TODAY_ISO)} or later. A deadline that has passed can't be met.`,
+                      )
+                      document.getElementById('term-setup-deadline')?.focus()
+                      return
+                    }
                     saveTermSetup({
                       termId: activeTerm.id,
                       checklist,
-                      deadline: deadline.trim(),
+                      deadline: isoToLong(deadline),
                     })
-                  }
+                  }}
                 >
                   Save the checklist and deadline
                 </Button>
@@ -382,8 +441,10 @@ export function RegionalTermSetup() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{t.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="line-clamp-2 text-sm font-medium" title={t.name}>
+                            {t.name}
+                          </p>
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
                             {t.deadline ? `Deadline ${t.deadline}` : t.addedLabel}
                           </p>
                         </div>
@@ -405,7 +466,7 @@ export function RegionalTermSetup() {
 }
 
 export function RegionalQueue() {
-  const { data, route, navigate } = useStore()
+  const { data, route, navigate, claimFiling } = useStore()
   const [search, setSearch] = useState('')
   const [schoolFilter, setSchoolFilter] = useState(route.params.school || 'all')
   const [stateFilter, setStateFilter] = useState('active')
@@ -443,7 +504,7 @@ export function RegionalQueue() {
 
       <Card>
         <CardHeader className="space-y-4 pb-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <Label htmlFor="q-search">Search scholar</Label>
               <div className="relative">
@@ -508,7 +569,7 @@ export function RegionalQueue() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium touch:min-h-11">
               <Checkbox
                 checked={onlyUnclear}
                 onCheckedChange={(v) => setOnlyUnclear(Boolean(v))}
@@ -529,7 +590,7 @@ export function RegionalQueue() {
               No filings match the current filters. Try choosing “All states”.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="card-flush overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -574,9 +635,12 @@ export function RegionalQueue() {
                           <Button
                             size="sm"
                             variant={f.state === 'submitted' ? 'default' : 'outline'}
-                            onClick={() =>
+                            onClick={() => {
+                              // "Claim" claims the filing and opens it in one step
+                              // (FR-CHK-002), so the checker doesn't claim it twice.
+                              if (f.state === 'submitted') claimFiling(f.id)
                               navigate('regional-review', { filingId: f.id })
-                            }
+                            }}
                           >
                             {f.state === 'submitted' ? 'Claim' : 'View'}
                           </Button>
@@ -593,6 +657,12 @@ export function RegionalQueue() {
     </div>
   )
 }
+
+// The V, R and Esc hints on the decision buttons. They show only while focus is inside the
+// decision panel (the group/decision wrapper), which is exactly when those keys work, and
+// only from 768px, where a keyboard is likely.
+const KEY_HINT =
+  'ml-1.5 hidden rounded border border-current/30 px-1 font-mono text-[10px] leading-4 opacity-80 md:group-focus-within/decision:inline-block'
 
 export function RegionalReview() {
   const {
@@ -611,14 +681,17 @@ export function RegionalReview() {
     data.filings[0]
 
   const [returningMode, setReturningMode] = useState(false)
-  const [reason, setReason] = useState('Illegible')
-  const [remarks, setRemarks] = useState(
-    "The bottom-right corner is cut off, so the last two subjects can't be read.",
-  )
+  // Starts empty for every filing, as the high-fidelity screen shows: no reason is
+  // preselected and no remark is carried over from another scholar's filing.
+  const [reason, setReason] = useState('')
+  const [remarks, setRemarks] = useState('')
   const [err, setErr] = useState('')
 
   const names = data.requirementNames[filing.requirementKey]
   const school = data.schools.find((s) => s.id === filing.schoolId)
+  // Grades and a weighted average belong only to the Certified Report of Grades
+  // (FR-SCH-003); a Registration Form is checked by its subjects and units.
+  const isGradesFiling = filing.requirementKey === 'grades'
 
   const avgStats = useMemo(() => {
     let units = 0
@@ -641,13 +714,75 @@ export function RegionalReview() {
     filing.state === 'under_review' &&
     filing.claimedBy === (activeRole?.who || 'Ana Villareal')
 
+  // Filings still waiting to be claimed besides this one; after a decision the next of
+  // them opens by itself.
+  const waitingCount = data.filings.filter(
+    (f) => f.state === 'submitted' && f.id !== filing.id,
+  ).length
+
+  // Keys for the claim holder: V verifies, R opens the return form, Esc closes it. They
+  // work only while focus is inside the decision panel (WCAG 2.1.4): a stray key press
+  // elsewhere on the page, or in another window's text, never decides a filing. The panel
+  // takes focus when a filing you hold opens, so the keys are ready without a click, and
+  // their hints show only while they work. Ignored while typing in a field and when a
+  // modifier key is held.
+  const decisionRef = useRef<HTMLDivElement>(null)
+  const onDecisionKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!claimedByYou) return
+    const el = e.target as HTMLElement
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    // Letters typed in the remarks box are text, not shortcuts. Esc still closes the
+    // form from there, as its hint says; what was typed is kept for next time.
+    const inField = el.closest('input, textarea, select, [contenteditable="true"]')
+    if (inField && e.key !== 'Escape') return
+    const key = e.key.toLowerCase()
+    if (key === 'v' && !returningMode) {
+      e.preventDefault()
+      verifyFiling(filing.id)
+    } else if (key === 'r' && !returningMode) {
+      e.preventDefault()
+      setReturningMode(true)
+    } else if (e.key === 'Escape' && returningMode) {
+      e.preventDefault()
+      setErr('')
+      setReturningMode(false)
+    }
+  }
+
+  // Where focus goes as the decision changes, so a keyboard user never lands on the page
+  // body: an unclaimed filing focuses "Claim it"; a filing you hold focuses the panel (V and
+  // R then work); opening the return form focuses its first reason; closing it focuses the
+  // panel again. preventScroll keeps the document in view on a phone.
+  useEffect(() => {
+    const panel = decisionRef.current
+    if (!panel) return
+    const focusInPanel = panel.contains(document.activeElement)
+    if (filing.state === 'submitted') {
+      if (!focusInPanel)
+        panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    } else if (claimedByYou && returningMode) {
+      panel.querySelector<HTMLElement>('[role="radio"]')?.focus({ preventScroll: true })
+    } else if (claimedByYou && !focusInPanel) {
+      panel.focus({ preventScroll: true })
+    }
+  }, [filing.id, filing.state, claimedByYou, returningMode])
+
+  // FR-CHK-004: a reason is required; remarks are required only for "Other", at least
+  // 10 characters. Remarks for any other reason are optional.
+  // Each message sits under the field it is about, and focus moves there.
   const handleReturnSubmit = () => {
-    if (reason === 'Other' && remarks.trim().length < 10) {
-      setErr('When choosing “Other”, enter remarks of at least 10 characters.')
+    if (!reason) {
+      setErr('Choose the reason the scholar will see.')
+      document
+        .querySelector<HTMLElement>(
+          '[aria-labelledby="review-reason-label"] [role="radio"]',
+        )
+        ?.focus()
       return
     }
-    if (!remarks.trim()) {
-      setErr('Enter remarks explaining what the scholar must fix.')
+    if (reason === 'Other' && remarks.trim().length < 10) {
+      setErr('When choosing “Other”, enter remarks of at least 10 characters.')
+      document.getElementById('review-remarks')?.focus()
       return
     }
     setErr('')
@@ -660,17 +795,37 @@ export function RegionalReview() {
 
   return (
     <div className="space-y-6">
-      <Breadcrumbs
-        items={[
-          { label: 'Queue', onClick: () => navigate('regional-queue') },
-          { label: filing.scholarName },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Breadcrumbs
+          items={[
+            { label: 'Queue', onClick: () => navigate('regional-queue') },
+            { label: filing.scholarName },
+          ]}
+        />
+        {/* "The next opens after you decide" is true only while this filing waits for a
+            decision; on a verified or returned filing the line just counts the queue. */}
+        <p className="text-xs text-muted-foreground">
+          {waitingCount === 0
+            ? 'Nothing else is waiting in the queue.'
+            : filing.state === 'submitted' || filing.state === 'under_review'
+              ? `${waitingCount} more waiting in the queue. The next opens after you decide.`
+              : `${waitingCount} waiting in the queue.`}
+        </p>
+      </div>
 
       <PageHeader
         eyebrow={`${filing.schoolName} · ${filing.term}`}
         title={`${filing.scholarName}: ${names.dostName}`}
-        description={`${filing.schoolName} calls it ${names.schoolName} · version ${filing.versions.length}, filed ${filing.filedDate} · ${filing.scholarNumber}`}
+        description={
+          <>
+            {filing.schoolName} calls it {names.schoolName} · version{' '}
+            {filing.versions.length}, filed {filing.filedDate} ·{' '}
+            {/* The scholar number never breaks at its hyphens ("2024-07-" / "00019"). */}
+            <span className="font-mono whitespace-nowrap tabular-nums">
+              {filing.scholarNumber}
+            </span>
+          </>
+        }
         badge={
           <StatusBadge
             status={filing.state}
@@ -693,7 +848,7 @@ export function RegionalReview() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -744,20 +899,22 @@ export function RegionalReview() {
             <CardHeader>
               <CardTitle>What {filing.scholarName.split(' ')[0]} typed</CardTitle>
               <CardDescription>
-                {school?.short || filing.schoolName}'s scale:{' '}
-                {school?.gradingLowest || '1.00'} to {school?.gradingHighest || '5.00'},{' '}
-                {school?.higherIsBetter ? 'higher is better' : 'lower is better'}
+                {isGradesFiling
+                  ? `${school?.short || filing.schoolName}'s scale: ${school?.gradingLowest || '1.00'} to ${school?.gradingHighest || '5.00'}, ${school?.higherIsBetter ? 'higher is better' : 'lower is better'}`
+                  : `Subjects and units, to compare with the ${names.schoolName}.`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="overflow-hidden rounded-lg border">
+              <div className="card-flush overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-10">#</TableHead>
                       <TableHead>Subject code</TableHead>
                       <TableHead className="text-right">Units</TableHead>
-                      <TableHead className="text-right">Grade</TableHead>
+                      {isGradesFiling && (
+                        <TableHead className="text-right">Grade</TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -770,145 +927,216 @@ export function RegionalReview() {
                         <TableCell className="text-right font-mono tabular-nums">
                           {row.units}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">
-                          {row.grade}
-                        </TableCell>
+                        {isGradesFiling && (
+                          <TableCell className="text-right font-mono tabular-nums">
+                            {row.grade}
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
-              <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-                <span className="font-medium">Weighted average</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {avgStats.avg} · {avgStats.units} units
-                </span>
-              </div>
+              {isGradesFiling && (
+                <div className="flex items-center justify-between rounded-lg bg-muted/40 px-4 py-3 text-sm">
+                  <span className="font-medium">Weighted average</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {avgStats.avg} · {avgStats.units} units
+                  </span>
+                </div>
+              )}
             </CardContent>
           </Card>
 
-          {filing.state === 'submitted' && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Claim it to decide</CardTitle>
-                <CardDescription>
-                  Claiming it stops anyone else in the office deciding it at the same
-                  time.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={() => claimFiling(filing.id)}
-                >
-                  Claim it
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {filing.state === 'under_review' && !returningMode && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Your decision</CardTitle>
-                <CardDescription>
-                  {claimedByYou
-                    ? 'Compare the document with the typed lines. Verified is final.'
-                    : `Claimed by ${filing.claimedBy}. Only the claim holder decides.`}
-                </CardDescription>
-              </CardHeader>
-              {claimedByYou && (
-                <CardContent className="space-y-3">
-                  <div className="flex flex-wrap gap-2.5">
-                    <Button type="button" onClick={() => verifyFiling(filing.id)}>
-                      Verify
-                    </Button>
+          {(filing.state === 'submitted' || filing.state === 'under_review') && (
+            // The decision panel: V, R and Esc work only while focus is inside it.
+            <div
+              ref={decisionRef}
+              role="group"
+              aria-labelledby="decision-title"
+              tabIndex={-1}
+              onKeyDown={onDecisionKey}
+              className="group/decision rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {filing.state === 'submitted' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle id="decision-title">Claim it to decide</CardTitle>
+                    <CardDescription>
+                      Claiming it stops anyone else in the office deciding it at the same
+                      time.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
                     <Button
                       type="button"
-                      variant="destructive"
-                      onClick={() => setReturningMode(true)}
+                      className="w-full"
+                      onClick={() => claimFiling(filing.id)}
                     >
-                      Return it
+                      Claim it
                     </Button>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                    onClick={() => releaseClaim(filing.id)}
-                  >
-                    Release the claim without deciding
-                  </button>
-                </CardContent>
+                  </CardContent>
+                </Card>
               )}
-            </Card>
-          )}
 
-          {filing.state === 'under_review' && returningMode && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Return it to {filing.scholarName.split(' ')[0]}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {err && (
-                  <Alert variant="destructive" role="alert">
-                    <AlertCircle className="size-4" />
-                    <AlertDescription>{err}</AlertDescription>
-                  </Alert>
-                )}
-
-                <div className="space-y-2">
-                  <Label>Reason</Label>
-                  <RadioGroup value={reason} onValueChange={setReason}>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {RETURN_REASONS.map((r) => (
-                        <label
-                          key={r}
-                          className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/40"
+              {filing.state === 'under_review' && !returningMode && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle id="decision-title">Your decision</CardTitle>
+                    <CardDescription>
+                      {claimedByYou
+                        ? 'Compare the document with the typed lines. Verify can be undone for a few seconds, then it is final.'
+                        : `Claimed by ${filing.claimedBy}. Only the claim holder decides.`}
+                    </CardDescription>
+                  </CardHeader>
+                  {claimedByYou && (
+                    <CardContent className="space-y-3">
+                      <div className="flex flex-wrap gap-2.5">
+                        <Button
+                          type="button"
+                          aria-keyshortcuts="V"
+                          onClick={() => verifyFiling(filing.id)}
                         >
-                          <RadioGroupItem value={r} />
-                          {r}
-                        </label>
-                      ))}
+                          Verify
+                          <kbd aria-hidden="true" className={KEY_HINT}>
+                            V
+                          </kbd>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          aria-keyshortcuts="R"
+                          onClick={() => setReturningMode(true)}
+                        >
+                          Return it
+                          <kbd aria-hidden="true" className={KEY_HINT}>
+                            R
+                          </kbd>
+                        </Button>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
+                        onClick={() => releaseClaim(filing.id)}
+                      >
+                        Release the claim without deciding
+                      </button>
+                    </CardContent>
+                  )}
+                </Card>
+              )}
+
+              {filing.state === 'under_review' && returningMode && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle id="decision-title">
+                      Return it to {filing.scholarName.split(' ')[0]}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                      <Label id="review-reason-label">Reason</Label>
+                      <RadioGroup
+                        value={reason}
+                        onValueChange={(v) => {
+                          setReason(v)
+                          if (err && !reason) setErr('')
+                        }}
+                        aria-labelledby="review-reason-label"
+                        aria-required="true"
+                        aria-invalid={err && !reason ? true : undefined}
+                        aria-describedby={
+                          err && !reason ? 'review-reason-err' : undefined
+                        }
+                      >
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {RETURN_REASONS.map((r) => (
+                            <label
+                              key={r}
+                              className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/40 touch:min-h-11"
+                            >
+                              <RadioGroupItem value={r} />
+                              {r}
+                            </label>
+                          ))}
+                        </div>
+                      </RadioGroup>
+                      {err && !reason && (
+                        <p
+                          id="review-reason-err"
+                          role="alert"
+                          className="text-xs font-medium text-destructive"
+                        >
+                          {err}
+                        </p>
+                      )}
                     </div>
-                  </RadioGroup>
-                </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="review-remarks">Remarks</Label>
-                  <Textarea
-                    rows={3}
-                    id="review-remarks"
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Needed for “Other”: 10 characters or more.
-                  </p>
-                </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="review-remarks">Remarks</Label>
+                      <Textarea
+                        rows={3}
+                        id="review-remarks"
+                        value={remarks}
+                        aria-invalid={err && reason ? true : undefined}
+                        aria-describedby={
+                          err && reason ? 'review-remarks-err' : 'review-remarks-hint'
+                        }
+                        onChange={(e) => {
+                          setRemarks(e.target.value)
+                          if (err && reason) setErr('')
+                        }}
+                      />
+                      {err && reason ? (
+                        <p
+                          id="review-remarks-err"
+                          role="alert"
+                          className="text-xs font-medium text-destructive"
+                        >
+                          {err}
+                        </p>
+                      ) : (
+                        <p
+                          id="review-remarks-hint"
+                          className="text-xs text-muted-foreground"
+                        >
+                          Needed for “Other”: 10 characters or more.
+                        </p>
+                      )}
+                    </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" onClick={handleReturnSubmit}>
-                    Return it
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setErr('')
-                      setReturningMode(false)
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        onClick={handleReturnSubmit}
+                      >
+                        Return it
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-keyshortcuts="Escape"
+                        onClick={() => {
+                          setErr('')
+                          setReturningMode(false)
+                        }}
+                      >
+                        Cancel
+                        <kbd aria-hidden="true" className={KEY_HINT}>
+                          Esc
+                        </kbd>
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
 
           {filing.state === 'verified' && (
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
               <AlertTitle>Verified</AlertTitle>
               <AlertDescription>
                 Verified is final and can no longer be changed.
@@ -923,8 +1151,8 @@ export function RegionalReview() {
                 Returned: {(filing.returnReason || 'illegible').toLowerCase()}
               </AlertTitle>
               <AlertDescription>
-                “{filing.returnRemarks}” Waiting for {filing.scholarName} to file a
-                corrected version.
+                {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}Waiting for{' '}
+                {filing.scholarName} to file a corrected version.
               </AlertDescription>
             </Alert>
           )}
@@ -966,7 +1194,7 @@ export function RecordHistory() {
 
       <Card>
         <CardContent className="pt-6">
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="card-flush overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -984,8 +1212,21 @@ export function RecordHistory() {
                     className="cursor-pointer"
                     onClick={() => setSelectedIdx(idx)}
                   >
+                    {/* The row is clickable with a mouse; the time is a real button, so a
+                        keyboard or screen-reader user can open a line in full too. */}
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {entry.when}
+                      <button
+                        type="button"
+                        aria-current={idx === selectedIdx ? 'true' : undefined}
+                        aria-label={`Show in full: ${entry.when}, ${entry.what}`}
+                        className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedIdx(idx)
+                        }}
+                      >
+                        {entry.when}
+                      </button>
                     </TableCell>
                     <TableCell className="font-medium">{entry.who}</TableCell>
                     <TableCell>{entry.what}</TableCell>
@@ -1011,26 +1252,20 @@ export function RecordHistory() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Plain text, not read-only text boxes, so screen readers don't announce
+                  the recorded values as fields someone could edit. */}
               <div className="space-y-1.5">
-                <Label htmlFor="hist-before">Before</Label>
-                <Textarea
-                  rows={3}
-                  readOnly
-                  id="hist-before"
-                  className="bg-muted font-mono text-xs"
-                  value={selectedLine.before}
-                />
+                <p className="text-sm font-medium">Before</p>
+                <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+                  {selectedLine.before}
+                </pre>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="hist-after">After</Label>
-                <Textarea
-                  rows={3}
-                  readOnly
-                  id="hist-after"
-                  className="bg-muted font-mono text-xs"
-                  value={selectedLine.after}
-                />
+                <p className="text-sm font-medium">After</p>
+                <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+                  {selectedLine.after}
+                </pre>
               </div>
             </div>
           </CardContent>

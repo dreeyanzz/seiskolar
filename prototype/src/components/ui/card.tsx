@@ -32,16 +32,27 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
+// A card's title heads its section, so it renders an h2: each screen then reads as one h1
+// (the page header) with an h2 per card, and a screen reader can list and jump between them
+// (WCAG 1.3.1 and 2.4.6). A title that wraps its own heading keeps a plain div, so headings
+// never nest: "Account not ready" and "Nothing to show" put their page's h1 there.
+function CardTitle({ className, children, ...props }: React.ComponentProps<'h2'>) {
+  const wrapsHeading =
+    React.isValidElement(children) &&
+    typeof children.type === 'string' &&
+    /^h[1-6]$/.test(children.type)
+  const Comp = wrapsHeading ? 'div' : 'h2'
   return (
-    <div
+    <Comp
       data-slot="card-title"
       className={cn(
         'font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm',
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+    </Comp>
   )
 }
 

@@ -10,6 +10,14 @@ const alertVariants = cva(
         default: 'bg-card text-card-foreground',
         destructive:
           'bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current',
+        // Good news that closes a task, such as "Everything cleared for this term". The
+        // tint matches the Verified Green status family (DESIGN.md); the text stays ink.
+        success:
+          'border-emerald-500/30 bg-emerald-500/5 text-card-foreground *:[svg]:text-emerald-600 dark:*:[svg]:text-emerald-400',
+        // Something needs attention soon, such as the days left before a deadline. The
+        // tint matches the Waiting Amber status family; the text stays ink.
+        warning:
+          'border-amber-500/35 bg-amber-500/10 text-card-foreground *:[svg]:text-amber-600 dark:*:[svg]:text-amber-400',
       },
     },
     defaultVariants: {

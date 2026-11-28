@@ -27,25 +27,44 @@ import { Textarea } from '@/components/ui/textarea'
 
 export function AdminStaffAccounts() {
   const { data, createStaffAccount } = useStore()
-  const [email, setEmail] = useState('mia.cortez@example.test')
-  const [name, setName] = useState('Mia Cortez')
+  // Prefilled with someone new, so the first click creates an account rather than a
+  // second Mia Cortez (she is already in the table, as the high-fidelity screen shows her).
+  const [email, setEmail] = useState('noel.fajardo@example.test')
+  const [name, setName] = useState('Noel Fajardo')
   const [role, setRole] = useState('Central Office')
   const [region, setRegion] = useState('DOST-VII')
-  const [err, setErr] = useState('')
+  // Each message sits under its own field, which is marked invalid.
+  const [emailErr, setEmailErr] = useState('')
+  const [nameErr, setNameErr] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!email.trim() || !name.trim()) {
-      setErr('Enter email and full name.')
+    const typed = email.trim().toLowerCase()
+    // One email is one sign-in: refuse an address that already has any account.
+    const taken = [...data.staffAccounts, ...data.scholars, ...data.coordinators].find(
+      (a) => (a.email || '').toLowerCase() === typed,
+    )
+    const nextEmailErr = !typed
+      ? 'Enter the email the person signs in with.'
+      : taken
+        ? `${email.trim()} already has an account (${taken.name}). Use another email.`
+        : ''
+    const nextNameErr = name.trim() ? '' : 'Enter the full name.'
+    setEmailErr(nextEmailErr)
+    setNameErr(nextNameErr)
+    if (nextEmailErr || nextNameErr) {
+      document.getElementById(nextEmailErr ? 'adm-email' : 'adm-name')?.focus()
       return
     }
-    setErr('')
     createStaffAccount({
       email: email.trim(),
       name: name.trim(),
       role,
       region,
     })
+    // Cleared for the next person, so a second click can't create the same account.
+    setEmail('')
+    setName('')
   }
 
   return (
@@ -56,13 +75,13 @@ export function AdminStaffAccounts() {
         description="Accounts for the Regional Offices and Central Office."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>{data.staffAccounts.length} accounts</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="card-flush overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -97,38 +116,52 @@ export function AdminStaffAccounts() {
             <CardTitle>Add a staff account</CardTitle>
           </CardHeader>
           <CardContent>
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              {err && (
-                <Alert variant="destructive" role="alert">
-                  <AlertCircle className="size-4" />
-                  <AlertDescription>{err}</AlertDescription>
-                </Alert>
-              )}
+            <form className="space-y-4" onSubmit={handleSubmit} noValidate>
               <div className="space-y-1.5">
                 <Label htmlFor="adm-email">Email</Label>
                 <Input
                   type="email"
                   id="adm-email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={emailErr ? true : undefined}
+                  aria-describedby={emailErr ? 'adm-email-err' : undefined}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (emailErr) setEmailErr('')
+                  }}
                 />
+                {emailErr && (
+                  <p id="adm-email-err" role="alert" className="text-xs text-destructive">
+                    {emailErr}
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="adm-name">Full name</Label>
                 <Input
                   id="adm-name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  aria-invalid={nameErr ? true : undefined}
+                  aria-describedby={nameErr ? 'adm-name-err' : undefined}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    if (nameErr) setNameErr('')
+                  }}
                 />
+                {nameErr && (
+                  <p id="adm-name-err" role="alert" className="text-xs text-destructive">
+                    {nameErr}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>Role</Label>
                 <RadioGroup value={role} onValueChange={setRole}>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                     <RadioGroupItem value="Regional Office" />
                     Regional Office
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                     <RadioGroupItem value="Central Office" />
                     Central Office
                   </label>
@@ -215,13 +248,13 @@ export function AdminRegions() {
         description="Reference data: the regions, and the office that supervises each."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Regions</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="card-flush overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -307,7 +340,7 @@ export function AdminRegions() {
                 <RadioGroup value={runBy} onValueChange={setRunBy}>
                   {['A DOST Regional Office', 'An autonomous ministry'].map((opt) => (
                     <label
-                      className="flex cursor-pointer items-center gap-2 text-sm"
+                      className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11"
                       key={opt}
                     >
                       <RadioGroupItem value={opt} />

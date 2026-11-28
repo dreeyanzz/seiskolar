@@ -48,6 +48,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SEISKOLAR_NAVY } from '../lib/brand.ts'
+
+// The command menu's shortcut as this computer names it: ⌘K on a Mac, Ctrl K elsewhere
+// (the team presents from Windows). CommandPalette listens for both.
+const IS_MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+const SHORTCUT = IS_MAC ? '⌘K' : 'Ctrl K'
 
 const LUCIDE_NAV = {
   home: Home,
@@ -107,19 +115,34 @@ export function AppShell({
     (f) => f.state === 'submitted' || f.state === 'under_review',
   ).length
   const pendingProposals = data.proposals.filter((p) => p.status === 'pending').length
-  const disputedCount = data.remittances.filter(
-    (r) => r.status === 'disputed' || r.status === 'sent',
+  // The coordinator's Tuition badge counts only their own school's remittances that wait on
+  // them: one to check against the school's billing, or a matched one with scholars still
+  // to credit. That is the same rule as "Waiting for you" on the coordinator's home. A
+  // disputed remittance waits on DOST-VII, and other schools' remittances aren't theirs.
+  const remittancesWaiting = data.remittances.filter(
+    (r) =>
+      r.schoolId === citu.id &&
+      (r.status === 'sent' ||
+        (r.status === 'received' && r.creditedTotalBase < r.scholarCount)),
   ).length
 
   const navBadge = (id: string) => {
     if (id === 'regional-queue' && queueCount > 0) return queueCount
     if (id === 'central-proposals' && pendingProposals > 0) return pendingProposals
-    if (id === 'coordinator-remittances' && disputedCount > 0) return disputedCount
+    if (id === 'coordinator-remittances' && remittancesWaiting > 0)
+      return remittancesWaiting
     return null
   }
 
   const currentScreenMeta = ALL_SCREENS.find((s) => s.id === route.screen)
-  const rawCrumb = currentScreenMeta?.label.split(': ').pop() || activeRole.what
+  // A requirement's screen is named by the requirement, as the school calls it ("Study Load"),
+  // not by the generic screen label ("A requirement").
+  const requirementName =
+    route.screen === 'scholar-requirement'
+      ? data.requirementNames[route.params.req === 'reg' ? 'reg' : 'grades']?.schoolName
+      : ''
+  const rawCrumb =
+    requirementName || currentScreenMeta?.label.split(': ').pop() || activeRole.what
   const currentCrumb = rawCrumb.charAt(0).toUpperCase() + rawCrumb.slice(1)
 
   const renderSidebarBody = (isMobile: boolean) => {
@@ -131,12 +154,26 @@ export function AppShell({
           className={cn(
             'flex h-14 items-center border-b px-3',
             isSlim ? 'justify-center' : 'justify-between',
+            // The mobile sheet draws its own close button at the top right; keep the
+            // portal switcher clear of it.
+            isMobile && 'pr-12',
           )}
         >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
+                // On the slim rail only the mark shows, so the button needs a name of its
+                // own (WCAG 4.1.2). With the full sidebar its visible text names it.
+                aria-label={
+                  isSlim
+                    ? `Switch role. Now: ${activeRole.what}, ${
+                        activeRole.portal === 'school'
+                          ? `${citu.short} Scholar Portal`
+                          : activeRole.office
+                      }`
+                    : undefined
+                }
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-sidebar-accent',
                   isSlim && 'justify-center p-1',
@@ -209,8 +246,25 @@ export function AppShell({
             </p>
           )}
           <nav className="space-y-0.5" aria-label="Main">
-            {activeRole.nav.map(([id, label, iconName]) => {
+            {activeRole.nav.map(([id, label, iconName, group], idx) => {
               const isActive = id === activeNav
+              // A group label (or a divider on the slim rail) where the group changes.
+              const prevGroup = idx > 0 ? activeRole.nav[idx - 1][3] : undefined
+              const groupStart =
+                group && group !== prevGroup ? (
+                  isSlim ? (
+                    idx > 0 && <div className="mx-2 my-2 border-t" aria-hidden="true" />
+                  ) : (
+                    <p
+                      className={cn(
+                        'px-2.5 pb-1 text-xs font-medium text-muted-foreground',
+                        idx > 0 && 'pt-3',
+                      )}
+                    >
+                      {group}
+                    </p>
+                  )
+                ) : null
               const IconComp = LUCIDE_NAV[iconName] || Home
               const count = navBadge(id)
               const btn = (
@@ -218,12 +272,19 @@ export function AppShell({
                   key={id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
+                  // The slim rail shows only the icon (the label is in a tooltip, which a
+                  // screen reader doesn't read as a name), so the button is named here.
+                  aria-label={
+                    isSlim
+                      ? `${label}${count !== null ? `, ${count} waiting` : ''}`
+                      : undefined
+                  }
                   onClick={() => {
                     navigate(id)
                     setMobileOpen(false)
                   }}
                   className={cn(
-                    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
+                    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors touch:min-h-11',
                     isActive
                       ? 'bg-primary text-primary-foreground shadow-xs'
                       : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -249,16 +310,24 @@ export function AppShell({
 
               if (isSlim) {
                 return (
-                  <Tooltip key={id}>
-                    <TooltipTrigger asChild>{btn}</TooltipTrigger>
-                    <TooltipContent side="right">
-                      {label}
-                      {count !== null ? ` (${count})` : ''}
-                    </TooltipContent>
-                  </Tooltip>
+                  <React.Fragment key={id}>
+                    {groupStart}
+                    <Tooltip>
+                      <TooltipTrigger asChild>{btn}</TooltipTrigger>
+                      <TooltipContent side="right">
+                        {label}
+                        {count !== null ? ` (${count})` : ''}
+                      </TooltipContent>
+                    </Tooltip>
+                  </React.Fragment>
                 )
               }
-              return btn
+              return (
+                <React.Fragment key={id}>
+                  {groupStart}
+                  {btn}
+                </React.Fragment>
+              )
             })}
           </nav>
         </div>
@@ -269,6 +338,7 @@ export function AppShell({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
+                aria-label={isSlim ? `Account: ${activeRole.who}` : undefined}
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-sidebar-accent',
                   isSlim && 'justify-center p-1.5',
@@ -309,7 +379,7 @@ export function AppShell({
                 }}
               >
                 <Search className="size-4" />
-                <span>Jump to any screen (⌘K)</span>
+                <span>Jump to any screen ({SHORTCUT})</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => {
@@ -343,10 +413,29 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
+      {/* Skip link: the first Tab stop, so keyboard and screen-reader users can jump past
+          the sidebar and header (WCAG 2.4.1). It focuses the content directly, because a
+          plain #anchor would change the hash the app routes on. */}
+      {/* Focused, it floats over the top-left corner as a solid button with its own
+          padding, above the sticky header (z-50 over z-20), with an ink outline that stands
+          out on any school colour. Its padding is set under focus: as well, because
+          not-sr-only resets padding to 0. */}
+      <a
+        href="#main-content"
+        className="sr-only rounded-lg bg-primary text-sm font-medium text-primary-foreground shadow-lg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:outline-2 focus:outline-offset-2 focus:outline-foreground"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        Skip to content
+      </a>
+      {/* Desktop Sidebar. Named, so it is told apart from a screen's own side column,
+          which is a complementary landmark too. */}
       <aside
+        aria-label="Sidebar"
         className={cn(
-          'hidden shrink-0 border-r bg-sidebar transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-screen',
+          'hidden shrink-0 border-r bg-sidebar transition-[width] duration-200 motion-reduce:transition-none lg:sticky lg:top-0 lg:block lg:h-screen',
           collapsed ? 'w-16' : 'w-64',
         )}
       >
@@ -395,7 +484,7 @@ export function AppShell({
                 className="inline-block size-2 shrink-0 rounded-full"
                 style={{
                   backgroundColor:
-                    activeRole.portal === 'school' ? citu.primaryColor : '#16365c',
+                    activeRole.portal === 'school' ? citu.primaryColor : SEISKOLAR_NAVY,
                 }}
               />
               <span className="hidden truncate text-muted-foreground sm:inline">
@@ -412,22 +501,27 @@ export function AppShell({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-2 text-muted-foreground"
+              className="h-8 gap-2 text-muted-foreground touch:min-w-11"
               onClick={() => setCmdOpen(true)}
             >
               <Search className="size-3.5" />
-              <span className="hidden sm:inline">Search screens & roles…</span>
+              {/* Visually hidden below 640px but still read out, so the icon-only
+                  button keeps its name for screen readers (WCAG 4.1.2). */}
+              <span className="sr-only sm:not-sr-only">Search screens & roles…</span>
               <kbd className="pointer-events-none hidden rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground md:inline-block">
-                ⌘K
+                {SHORTCUT}
               </kbd>
             </Button>
 
             <Tooltip>
               <TooltipTrigger asChild>
+                {/* A toggle: its name stays "Dark mode" and aria-pressed says whether it
+                    is on; the tooltip says what a press does. */}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Toggle theme"
+                  aria-label="Dark mode"
+                  aria-pressed={theme === 'dark'}
                   onClick={toggleTheme}
                 >
                   {theme === 'dark' ? (
@@ -444,7 +538,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 lg:px-8 lg:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 outline-none lg:px-8 lg:py-8"
+        >
           {children}
         </main>
       </div>

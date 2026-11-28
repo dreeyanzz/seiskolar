@@ -1,6 +1,19 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ALL_SCREENS, ROLES, createInitialState } from '../data/initialState.js'
+import {
+  PAGE,
+  contrastRatio,
+  isHexColour,
+  readableBrandText,
+  readableTextOn,
+} from '../lib/contrast.ts'
+import { countdownText, deadlineShortText, longToIso } from '../lib/dates.ts'
+import {
+  SCHOOL_PRIMARY_FALLBACK,
+  SEISKOLAR_MARIGOLD,
+  SEISKOLAR_NAVY,
+} from '../lib/brand.ts'
 
 const STORAGE_KEY = 'seiskolar-proto-v1'
 const SESSION_KEY = 'seiskolar-proto-session-v1'
@@ -8,15 +21,10 @@ const THEME_KEY = 'seiskolar-proto-theme-v1'
 
 const StoreContext = createContext(null)
 
+// Text colour for the school's primary colour: white or near-black, whichever has the
+// higher WCAG contrast (src/lib/contrast.ts explains why it is not a brightness cut-off).
 function getContrastText(hex) {
-  const clean = (hex || '#800000').replace('#', '')
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#ffffff'
-  const num = parseInt(clean, 16)
-  const r = (num >> 16) & 255
-  const g = (num >> 8) & 255
-  const b = num & 255
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  return luminance > 0.62 ? '#09090b' : '#ffffff'
+  return readableTextOn(hex || SCHOOL_PRIMARY_FALLBACK).color
 }
 
 function parseHash() {
@@ -134,32 +142,33 @@ export function StoreProvider({ children }) {
     const root = document.documentElement
     document.body.setAttribute('data-portal', isSchoolPortal ? 'school' : 'console')
 
+    // Dark mode is neutral: the stylesheet's dark --primary applies and no brand colour
+    // fills a control (DESIGN.md, the Neutral Night Rule).
     if (theme === 'dark') {
       root.style.removeProperty('--primary')
       root.style.removeProperty('--primary-foreground')
-      if (isSchoolPortal && citu) {
-        root.style.setProperty('--brand-accent', citu.primaryColor || '#800000')
-      } else {
-        root.style.setProperty('--brand-accent', '#f2b705')
-      }
+      root.style.removeProperty('--primary-text')
+      root.removeAttribute('data-pale-primary')
       return
     }
 
-    if (isSchoolPortal && citu) {
-      const primary = /^#[0-9a-fA-F]{6}$/.test(citu.primaryColor)
-        ? citu.primaryColor
-        : '#800000'
-      const accent = /^#[0-9a-fA-F]{6}$/.test(citu.accentColor)
-        ? citu.accentColor
-        : '#F2C200'
-      root.style.setProperty('--primary', primary)
-      root.style.setProperty('--primary-foreground', getContrastText(primary))
-      root.style.setProperty('--brand-accent', accent)
-    } else {
-      root.style.setProperty('--primary', '#16365c')
-      root.style.setProperty('--primary-foreground', '#ffffff')
-      root.style.setProperty('--brand-accent', '#f2b705')
-    }
+    // The school portal borrows the school's primary colour; the DOST console uses
+    // SEIskolar's (DESIGN.md, the Borrowed Colour Rule).
+    const primary =
+      isSchoolPortal && citu
+        ? isHexColour(citu.primaryColor)
+          ? citu.primaryColor
+          : SCHOOL_PRIMARY_FALLBACK
+        : SEISKOLAR_NAVY
+    root.style.setProperty('--primary', primary)
+    root.style.setProperty('--primary-foreground', getContrastText(primary))
+    // The same colour as text on the page (links, the timeline's current step), or a
+    // darker shade of it when it is too light to read there (src/lib/contrast.ts).
+    root.style.setProperty('--primary-text', readableBrandText(primary).color)
+    // A colour under 3:1 against the page (a pale yellow, say) would leave filled buttons
+    // and the active nav item without a visible edge; index.css gives them one in
+    // --primary-text while this flag is set (WCAG 1.4.11).
+    root.toggleAttribute('data-pale-primary', contrastRatio(primary, PAGE) < 3)
   }, [isSchoolPortal, citu, theme])
 
   const showToast = (msg, kind = 'success') => {
@@ -331,8 +340,25 @@ export function StoreProvider({ children }) {
     navigate('regional-queue')
   }
 
+  // The next filing to check after a decision: the oldest one still waiting to be claimed,
+  // in the queue's own order (oldest first). Null when the queue has nothing left.
+  const nextWaitingFiling = (afterFilingId) =>
+    data.filings.find((f) => f.state === 'submitted' && f.id !== afterFilingId) || null
+
+  // After a decision the checker goes straight to the next filing, or back to the queue
+  // when there is none (the approved "next filing after deciding" flow).
+  const goToNextFiling = (afterFilingId) => {
+    const next = nextWaitingFiling(afterFilingId)
+    if (next) navigate('regional-review', { filingId: next.id })
+    else navigate('regional-queue')
+    return next
+  }
+
   const verifyFiling = (filingId) => {
     const reviewer = activeRole?.who || 'Ana Villareal'
+    // Kept so Undo can put the filing (and the scholar's cleared flag) back exactly.
+    const filingBefore = data.filings.find((f) => f.id === filingId)
+    const scholarBefore = data.scholars.find((sc) => sc.id === filingBefore?.scholarId)
     setData((prev) => {
       const target = prev.filings.find((f) => f.id === filingId)
       const nextFilings = prev.filings.map((f) => {
@@ -381,8 +407,28 @@ export function StoreProvider({ children }) {
       }
       return { ...prev, filings: nextFilings, scholars: nextScholars }
     })
-    showToast('Verified. This filing is now final.')
-    navigate('regional-queue')
+    const next = goToNextFiling(filingId)
+    toast.success(
+      next ? `Verified. Next: ${next.scholarName}.` : 'Verified. The queue is clear.',
+      {
+        description: 'You can undo this for a few seconds; after that it is final.',
+        duration: 6000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            setData((prev) => ({
+              ...prev,
+              filings: prev.filings.map((f) => (f.id === filingId ? filingBefore : f)),
+              scholars: prev.scholars.map((sc) =>
+                scholarBefore && sc.id === scholarBefore.id ? scholarBefore : sc,
+              ),
+            }))
+            navigate('regional-review', { filingId })
+            toast.info('Undone. The filing is back under your claim.')
+          },
+        },
+      },
+    )
   }
 
   const returnFiling = ({ filingId, reason, remarks }) => {
@@ -423,8 +469,12 @@ export function StoreProvider({ children }) {
         }
       }),
     }))
-    showToast('Returned. The scholar sees the reason and can file a new version.')
-    navigate('regional-queue')
+    const next = goToNextFiling(filingId)
+    showToast(
+      next
+        ? `Returned. The scholar sees the reason. Next: ${next.scholarName}.`
+        : 'Returned. The scholar sees the reason. The queue is clear.',
+    )
   }
 
   // ---- Coordinator actions ----
@@ -489,7 +539,7 @@ export function StoreProvider({ children }) {
           ? {
               ...r,
               status: 'disputed',
-              disputeDate: '8 Oct',
+              disputeDate: '20 Sep',
               disputeReason: reason,
             }
           : r,
@@ -499,6 +549,8 @@ export function StoreProvider({ children }) {
   }
 
   const creditRemittanceScholars = ({ remittanceId, scholarIds, allRemaining }) => {
+    // Kept so Undo can put the remittance back exactly (crediting the selected scholars).
+    const remittanceBefore = data.remittances.find((r) => r.id === remittanceId)
     setData((prev) => ({
       ...prev,
       remittances: prev.remittances.map((r) => {
@@ -506,7 +558,7 @@ export function StoreProvider({ children }) {
         const nextScholars = r.scholars.map((s) => {
           if (s.creditedDate) return s
           if (allRemaining || scholarIds.includes(s.id)) {
-            return { ...s, creditedDate: '9 Oct' }
+            return { ...s, creditedDate: '20 Sep' }
           }
           return s
         })
@@ -528,7 +580,40 @@ export function StoreProvider({ children }) {
     if (allRemaining) {
       showToast('Everyone on the list is credited. The remittance is settled.')
     } else {
-      showToast(`Credited ${scholarIds.length} selected scholar(s).`)
+      // Names the scholars credited, as the high-fidelity screen does ("Credited: Jomar
+      // Dela Cruz and Kristine Uy."), rather than a count.
+      const remittance = data.remittances.find((r) => r.id === remittanceId)
+      const names = (remittance?.scholars || [])
+        .filter((s) => scholarIds.includes(s.id) && !s.creditedDate)
+        .map((s) => s.name)
+      const list =
+        names.length > 1
+          ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+          : names[0]
+      if (!list) {
+        showToast('Nothing new to credit.', 'info')
+        return
+      }
+      // Crediting the ticked scholars has no confirmation (they were ticked one by one), so
+      // it gets the same few seconds of Undo as Verify does, before scholars are told.
+      toast.success(
+        `Credited: ${list}. ${names.length === 1 ? 'They see' : 'Each sees'} "${remittance.schoolName} credited it to your account" today.`,
+        {
+          duration: 6000,
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              setData((prev) => ({
+                ...prev,
+                remittances: prev.remittances.map((r) =>
+                  r.id === remittanceId && remittanceBefore ? remittanceBefore : r,
+                ),
+              }))
+              toast.info('Undone. Those scholars are not credited.')
+            },
+          },
+        },
+      )
     }
   }
 
@@ -542,8 +627,12 @@ export function StoreProvider({ children }) {
               ...t,
               checklist,
               deadline,
-              deadlineShort: deadline ? deadline : 'no deadline set',
-              daysLeftText: deadline ? '9 days left' : '',
+              // The countdown is worked out from the demo's today (20 September 2026),
+              // so the coordinator and scholar screens show the same number of days.
+              deadlineShort: deadline
+                ? deadlineShortText(longToIso(deadline))
+                : 'no deadline set',
+              daysLeftText: deadline ? countdownText(longToIso(deadline)) : '',
             }
           : t,
       ),
@@ -551,9 +640,17 @@ export function StoreProvider({ children }) {
     showToast('Saved. Scholars see the checklist, with the countdown.')
   }
 
+  // A new batch takes DOST-VII's next free number for 2026 (after VII-2026-014, the seed's
+  // highest, comes VII-2026-015) and starts empty: no scholars and a count of 0, so the
+  // Regional Office adds each cleared scholar itself and nobody is in two batches by
+  // accident. The release batch screen shows an empty state, and Send refuses an empty batch.
   const startNewBatch = () => {
-    const nextNum = 15 + data.releaseBatches.length
-    const newId = `VII-2026-0${nextNum}`
+    const prefix = 'VII-2026-'
+    const highest = data.releaseBatches
+      .filter((b) => b.region === 'DOST-VII' && b.id.startsWith(prefix))
+      .map((b) => Number(b.id.slice(prefix.length)) || 0)
+      .reduce((max, n) => Math.max(max, n), 0)
+    const newId = `${prefix}${String(highest + 1).padStart(3, '0')}`
     setData((prev) => ({
       ...prev,
       releaseBatches: [
@@ -561,32 +658,22 @@ export function StoreProvider({ children }) {
           id: newId,
           region: 'DOST-VII',
           term: '1st Semester, AY 2026–2027',
-          startedMeta: `started today by ${activeRole?.who || 'Ana Villareal'}`,
+          startedMeta: `started 20 Sep by ${activeRole?.who || 'Ana Villareal'}`,
           sentDate: '',
           approvedDate: '',
           approvedBy: '',
           releasedDate: '',
           status: 'draft',
-          totalCount: 1,
+          totalCount: 0,
           benefits: ['Monthly living allowance'],
           returnReason: '',
-          scholars: [
-            {
-              id: 's-jomar',
-              name: 'Jomar Dela Cruz',
-              school: 'CIT-U',
-              scholarNumber: '2024-07-00002',
-              amount: '₱32,000',
-              removed: false,
-              removeReason: '',
-            },
-          ],
+          scholars: [],
           takenOff: [],
         },
         ...prev.releaseBatches,
       ],
     }))
-    showToast(`Started draft ${newId}.`)
+    showToast(`Started draft ${newId}. Add the cleared scholars it pays.`)
     return newId
   }
 
@@ -607,7 +694,7 @@ export function StoreProvider({ children }) {
     updateBatch(batchId, (b) => ({
       ...b,
       status: 'sent',
-      sentDate: '8 Oct',
+      sentDate: '20 Sep',
       returnReason: '',
     }))
     showToast(isResend ? 'Sent to Central Office again.' : 'Sent to Central Office.')
@@ -623,7 +710,7 @@ export function StoreProvider({ children }) {
         scholars: b.scholars.filter((s) => s.id !== scholarId),
         takenOff: [
           ...b.takenOff,
-          { name: target.name, school: target.school, when: 'Today', reason },
+          { name: target.name, school: target.school, when: '20 Sep', reason },
         ],
       }
     })
@@ -766,8 +853,8 @@ export function StoreProvider({ children }) {
           clearedCount: 0,
           notYetVerifiedCount: 0,
           oldestNotFiledDays: null,
-          primaryColor: '#16365c',
-          accentColor: '#f2b705',
+          primaryColor: SEISKOLAR_NAVY,
+          accentColor: SEISKOLAR_MARIGOLD,
           gradingLowest: '1.00',
           gradingHighest: '5.00',
           higherIsBetter: true,
@@ -848,20 +935,28 @@ export function StoreProvider({ children }) {
   }
 
   // ---- Central Office actions ----
+  // A removed scholar stays on the list, marked, so the Regional Office and the scholar see
+  // why; the batch's count drops by one, so "46 scholars" on the page header, the Approve
+  // confirmation and the scholars' status all say how many are still being paid.
   const removeBatchScholarCentral = ({ batchId, scholarId, reason }) => {
     const reviewer = activeRole?.who || 'Paolo Reyes'
-    updateBatch(batchId, (b) => ({
-      ...b,
-      scholars: b.scholars.map((s) =>
-        s.id === scholarId
-          ? {
-              ...s,
-              removed: true,
-              removeReason: `removed today by ${reviewer}: “${reason}”`,
-            }
-          : s,
-      ),
-    }))
+    updateBatch(batchId, (b) => {
+      const target = b.scholars.find((s) => s.id === scholarId)
+      if (!target || target.removed) return b
+      return {
+        ...b,
+        totalCount: Math.max(0, b.totalCount - 1),
+        scholars: b.scholars.map((s) =>
+          s.id === scholarId
+            ? {
+                ...s,
+                removed: true,
+                removeReason: `removed 20 Sep by ${reviewer}: “${reason}”`,
+              }
+            : s,
+        ),
+      }
+    })
     showToast('Removed. The scholar sees why, and moves to a later batch.')
   }
 
@@ -870,19 +965,23 @@ export function StoreProvider({ children }) {
     updateBatch(batchId, (b) => ({
       ...b,
       status: 'approved',
-      approvedDate: '9 Oct',
+      approvedDate: '20 Sep',
       approvedBy: reviewer,
     }))
     showToast('Batch approved. Record the release once funds go out.')
   }
 
   const returnBatchCentral = ({ batchId, reason }) => {
+    // Central Office sees every region's batches (DOST-VI and DOST-X send them too), so
+    // the message names the Regional Office this batch goes back to.
+    const region =
+      data.releaseBatches.find((b) => b.id === batchId)?.region || 'the Regional Office'
     updateBatch(batchId, (b) => ({
       ...b,
       status: 'returned',
       returnReason: reason,
     }))
-    showToast('Returned to DOST-VII, with your reason.')
+    showToast(`Returned to ${region}, with your reason.`)
     navigate('central-batches')
   }
 
@@ -890,9 +989,9 @@ export function StoreProvider({ children }) {
     updateBatch(batchId, (b) => ({
       ...b,
       status: 'released',
-      releasedDate: releasedDate || '14 October 2026',
+      releasedDate: releasedDate || '20 September 2026',
     }))
-    showToast(`The release is recorded: ${releasedDate || '14 October 2026'}.`)
+    showToast(`The release is recorded: ${releasedDate || '20 September 2026'}.`)
   }
 
   const saveBenefit = ({ benefitName, ceiling, frequency }) => {
@@ -1034,6 +1133,7 @@ export function StoreProvider({ children }) {
       value={{
         data,
         session,
+        nextWaitingFiling,
         activeRole,
         theme,
         toggleTheme,

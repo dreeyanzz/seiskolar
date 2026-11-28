@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -8,23 +8,22 @@ import {
   Clock,
   FileText,
   Palette,
+  Search,
   Users,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
 import { PageHeader, StatCard, StatusBadge } from '../components/ui-helpers.tsx'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
+  PAGE,
+  WHITE,
+  isHexColour,
+  readableBrandText,
+  readableTextOn,
+} from '../lib/contrast.ts'
+import { SCHOOL_ACCENT_FALLBACK, SCHOOL_PRIMARY_FALLBACK } from '../lib/brand.ts'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -68,6 +67,15 @@ export function CoordinatorHome() {
   const unverified = Math.max(0, citu.notYetVerifiedCount - (beaCleared ? 1 : 0))
   const pct = totalScholars ? Math.round((clearedCount / totalScholars) * 100) : 0
 
+  // The one thing waiting on the coordinator: a remittance to check against the school's
+  // billing, or a matched one with scholars still to credit.
+  const waitingRemittance = data.remittances.find(
+    (r) =>
+      r.schoolId === 'citu' &&
+      (r.status === 'sent' ||
+        (r.status === 'received' && r.creditedTotalBase < r.scholarCount)),
+  )
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -75,12 +83,12 @@ export function CoordinatorHome() {
         title="How the school's scholars are doing"
         description={
           term?.deadline
-            ? `Deadline ${term.deadline}, set by DOST-VII · ${term.daysLeftText || '9 days left'}`
+            ? `Deadline ${term.deadline}, set by DOST-VII · ${term.daysLeftText || '10 days left'}`
             : 'No compliance deadline set by DOST-VII yet'
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -92,7 +100,37 @@ export function CoordinatorHome() {
         <StatCard label="Documents not yet verified" value={unverified} icon={FileText} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      {waitingRemittance && (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardTitle>Waiting for you</CardTitle>
+                <CardDescription>
+                  {waitingRemittance.number} · {waitingRemittance.term} · sent{' '}
+                  {waitingRemittance.sentDate} by DOST-VII.{' '}
+                  {waitingRemittance.status === 'sent'
+                    ? "Check it against the school's billing."
+                    : `${waitingRemittance.scholarCount - waitingRemittance.creditedTotalBase} scholars still to credit.`}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                onClick={() =>
+                  navigate('coordinator-remittances', {
+                    remittance: waitingRemittance.id,
+                  })
+                }
+              >
+                {waitingRemittance.status === 'sent' ? 'Check it' : 'Credit scholars'}
+                <ArrowRight className="ml-1.5 size-4" />
+              </Button>
+            </div>
+          </CardHeader>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <div className="flex items-center justify-between">
@@ -109,8 +147,9 @@ export function CoordinatorHome() {
             <Separator />
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">Oldest document not yet filed</span>
-              <span className="font-mono font-medium tabular-nums">
-                35 days since filing opened
+              <span className="font-medium">
+                <span className="font-mono tabular-nums">{citu.oldestNotFiledDays}</span>{' '}
+                days since filing opened
               </span>
             </div>
           </CardContent>
@@ -212,7 +251,7 @@ export function CoordinatorTerms() {
         description="The school's terms, and when filing opens in each."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Terms</CardTitle>
@@ -221,7 +260,7 @@ export function CoordinatorTerms() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="card-flush overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -343,7 +382,7 @@ export function CoordinatorTerms() {
                 </Button>
                 <button
                   type="button"
-                  className="w-full text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  className="w-full text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
                   onClick={() =>
                     showToast(
                       'New terms appear immediately in Regional Office › Terms.',
@@ -393,7 +432,7 @@ export function CoordinatorRequirementNames() {
         description="DOST's requirements in the school's own words. Scholars see your name, with DOST's under it."
       />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardDescription className="font-mono text-xs uppercase">
@@ -463,18 +502,60 @@ export function CoordinatorRequirementNames() {
 export function CoordinatorRemittances() {
   const {
     data,
+    route,
+    navigate,
     matchRemittance,
     disputeRemittance,
     creditRemittanceScholars,
-    showToast,
   } = useStore()
   const cituRemittances = data.remittances.filter((r) => r.schoolId === 'citu')
-  const [selectedId, setSelectedId] = useState(cituRemittances[0]?.id || '2026-10-0412')
-  const active = cituRemittances.find((r) => r.id === selectedId) || cituRemittances[0]
+  // The open remittance lives in the link (#/coordinator-remittances?remittance=…), so a
+  // reload, Back and "Check it" on the coordinator's home all land on the same one. With no
+  // remittance named, the newest opens.
+  const active =
+    cituRemittances.find((r) => r.id === route.params.remittance) || cituRemittances[0]
 
   const [disputeText, setDisputeText] = useState('')
   const [disputeErr, setDisputeErr] = useState('')
-  const [checkedIds, setCheckedIds] = useState(['s-jomar', 's-kristine'])
+  // The dispute reason opens only when the coordinator chooses to dispute.
+  const [disputing, setDisputing] = useState(false)
+  // Nobody is ticked to start with: the coordinator ticks each scholar the school has
+  // credited, so nothing is credited by default (the second critique's finding).
+  const [checkedIds, setCheckedIds] = useState<string[]>([])
+  // Search over the remittance's list of scholars, shown both before "It matches" (to
+  // check against the school's billing) and while crediting.
+  const [listQuery, setListQuery] = useState('')
+
+  const openRemittance = (id: string) =>
+    navigate('coordinator-remittances', { remittance: id })
+  // Each remittance starts fresh: no ticks, no search, no dispute open, no draft reason
+  // carried over from another remittance.
+  useEffect(() => {
+    setCheckedIds([])
+    setListQuery('')
+    setDisputing(false)
+    setDisputeText('')
+    setDisputeErr('')
+  }, [active?.id])
+
+  // Focus follows the dispute form, so a keyboard or screen-reader user is never left on
+  // the page body: opening it focuses the reason box; Cancel returns to the button that
+  // opened it; sending it (the button is then gone) moves to the page's content.
+  const disputeOpenerRef = useRef<HTMLButtonElement>(null)
+  const wasDisputing = useRef(false)
+  useEffect(() => {
+    if (disputing) {
+      document
+        .getElementById(active?.status === 'sent' ? 'dispute-reason' : 'dispute-late')
+        ?.focus()
+    } else if (wasDisputing.current && document.activeElement === document.body) {
+      // Only when focus was lost with the form; a click elsewhere keeps its own focus.
+      const target: HTMLElement | null =
+        disputeOpenerRef.current || document.getElementById('main-content')
+      target?.focus({ preventScroll: true })
+    }
+    wasDisputing.current = disputing
+  }, [disputing])
 
   const toggleCheck = (id: string) => {
     setCheckedIds((prev) =>
@@ -488,14 +569,56 @@ export function CoordinatorRemittances() {
     ? Math.round((active.creditedTotalBase / active.scholarCount) * 100)
     : 0
 
+  const query = listQuery.trim().toLowerCase()
+  const shownScholars = (active?.scholars || []).filter(
+    (s) =>
+      !query || s.name.toLowerCase().includes(query) || s.scholarNumber.includes(query),
+  )
+  // The search box and the "Showing n of 46" line, the same in both states. The prototype
+  // lists a few of the scholars on each remittance; the count is the whole list's.
+  const listSearch = active && (
+    <div className="space-y-1.5">
+      <Label htmlFor="remit-search">Find a scholar on this list</Label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="remit-search"
+          type="search"
+          className="pl-8"
+          placeholder="Name or scholar number"
+          value={listQuery}
+          aria-describedby="remit-search-count"
+          onChange={(e) => setListQuery(e.target.value)}
+        />
+      </div>
+    </div>
+  )
+  const listCount = active && (
+    <p
+      id="remit-search-count"
+      className="text-xs text-muted-foreground"
+      aria-live="polite"
+    >
+      {query && shownScholars.length === 0
+        ? `No scholar on this list matches “${listQuery.trim()}”. Check the spelling, or search by scholar number.`
+        : `Showing ${shownScholars.length} of ${active.scholarCount}`}
+    </p>
+  )
+
   const handleDispute = () => {
     if (!disputeText.trim()) {
-      setDisputeErr("Explain why it doesn't match before disputing.")
+      setDisputeErr(
+        "Write why it doesn't match. DOST-VII reads it to correct the remittance.",
+      )
+      document
+        .getElementById(active.status === 'sent' ? 'dispute-reason' : 'dispute-late')
+        ?.focus()
       return
     }
     setDisputeErr('')
     disputeRemittance({ remittanceId: active.id, reason: disputeText.trim() })
     setDisputeText('')
+    setDisputing(false)
   }
 
   return (
@@ -506,7 +629,7 @@ export function CoordinatorRemittances() {
         description="What DOST sends the school for its scholars' tuition."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           {active && (
             <>
@@ -523,7 +646,7 @@ export function CoordinatorRemittances() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid gap-4 rounded-lg border bg-muted/40 p-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 rounded-lg bg-muted/40 p-4 sm:grid-cols-3">
                     <div>
                       <p className="text-xs text-muted-foreground">Amount</p>
                       <p className="font-mono text-base font-semibold tabular-nums">
@@ -531,34 +654,33 @@ export function CoordinatorRemittances() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">Scholars on list</p>
+                      <p className="text-xs text-muted-foreground">
+                        Scholars on the list
+                      </p>
                       <p className="font-mono text-base font-semibold tabular-nums">
                         {active.scholarCount}
                       </p>
                     </div>
+                    {/* Plain text, not a link: the prototype has no proof file to open,
+                        and a link that only showed "Opened" would claim something that
+                        didn't happen. It says what DOST-VII attached. */}
                     <div>
                       <p className="text-xs text-muted-foreground">Proof</p>
-                      <button
-                        type="button"
-                        className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-                        onClick={() =>
-                          showToast(
-                            `Opened ${active.proofLabel} from private storage (5-minute signed link).`,
-                            'info',
-                          )
-                        }
-                      >
-                        {active.proofLabel}
-                      </button>
+                      <p className="text-sm font-medium">{active.proofLabel}</p>
+                      <p className="text-xs text-muted-foreground">
+                        attached by DOST-VII
+                      </p>
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
+              {/* A dispute is the coordinator doing their job, not an error, so it is a
+                  plain note; the rose "Disputed" pill already marks the state. */}
               {active.status === 'disputed' && (
-                <Alert variant="destructive">
+                <Alert>
                   <AlertTriangle className="size-4" />
-                  <AlertTitle>Disputed on {active.disputeDate || '8 Oct'}</AlertTitle>
+                  <AlertTitle>Disputed on {active.disputeDate || '20 Sep'}</AlertTitle>
                   <AlertDescription>
                     “{active.disputeReason}” Waiting for DOST-VII to correct and resend
                     the remittance.
@@ -567,8 +689,8 @@ export function CoordinatorRemittances() {
               )}
 
               {active.status === 'settled' && (
-                <Alert className="border-emerald-500/30 bg-emerald-500/5">
-                  <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <Alert variant="success">
+                  <CheckCircle2 className="size-4" />
                   <AlertTitle>Settled</AlertTitle>
                   <AlertDescription>
                     All {active.scholarCount} scholars on this remittance have been
@@ -587,85 +709,140 @@ export function CoordinatorRemittances() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {disputeErr && (
-                      <Alert variant="destructive" role="alert">
-                        <AlertCircle className="size-4" />
-                        <AlertDescription>{disputeErr}</AlertDescription>
-                      </Alert>
-                    )}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="dispute-reason">
-                        Why it doesn't match (needed to dispute)
-                      </Label>
-                      <Textarea
-                        rows={3}
-                        placeholder="e.g. Three scholars on our billing are not on the list."
-                        id="dispute-reason"
-                        value={disputeText}
-                        onChange={(e) => setDisputeText(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      <Button type="button" onClick={() => matchRemittance(active.id)}>
-                        It matches
-                      </Button>
-
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button type="button" variant="destructive">
+                    {/* The list the coordinator is confirming, above the decision, so they
+                        check the names they confirm rather than a list they can't see. */}
+                    {listSearch}
+                    <ul
+                      className="card-flush divide-y"
+                      aria-label={`Scholars on ${active.number}`}
+                    >
+                      {shownScholars.map((s) => (
+                        <li key={s.id} className="px-4 py-3">
+                          <p className="text-sm font-medium">{s.name}</p>
+                          <p className="font-mono text-xs text-muted-foreground">
+                            {s.scholarNumber}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    {listCount}
+                    <Separator />
+                    {/* One send-back pattern: "It matches" stands alone; the dispute reason
+                        opens only when you choose to dispute, then the red button sends it. */}
+                    {!disputing ? (
+                      <div className="flex flex-wrap gap-2.5">
+                        <ConfirmAction
+                          title={`Confirm ${active.number} matches?`}
+                          description={`${active.amount} for ${active.scholarCount} scholars, ${active.term}. Confirm only after checking every scholar on the list against the school's billing. You can then credit each scholar's account.`}
+                          confirmLabel="It matches"
+                          onConfirm={() => {
+                            setDisputeErr('')
+                            setDisputeText('')
+                            matchRemittance(active.id)
+                          }}
+                        >
+                          <Button type="button">It matches</Button>
+                        </ConfirmAction>
+                        <Button
+                          ref={disputeOpenerRef}
+                          type="button"
+                          variant="destructive"
+                          onClick={() => setDisputing(true)}
+                        >
+                          Dispute it…
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="dispute-reason">
+                            Why it doesn't match (needed)
+                          </Label>
+                          <Textarea
+                            rows={3}
+                            placeholder="e.g. Three scholars on our billing are not on the list."
+                            id="dispute-reason"
+                            value={disputeText}
+                            aria-invalid={Boolean(disputeErr)}
+                            aria-describedby={
+                              disputeErr ? 'dispute-reason-err' : undefined
+                            }
+                            onChange={(e) => {
+                              setDisputeText(e.target.value)
+                              if (disputeErr) setDisputeErr('')
+                            }}
+                          />
+                          {disputeErr && (
+                            <p
+                              id="dispute-reason-err"
+                              role="alert"
+                              className="text-xs font-medium text-destructive"
+                            >
+                              {disputeErr}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={handleDispute}
+                          >
                             Dispute it
                           </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Dispute {active.number}?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This pauses crediting and sends your mismatch note back to
-                              DOST-VII for correction.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={handleDispute}>
-                              Confirm dispute
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setDisputeErr('')
+                              setDisputing(false)
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               )}
 
               {active.status === 'received' && (
                 <Card>
+                  {/* The count says how far crediting has got; the bar draws the same
+                      count, so no percentage repeats it a third time. The title takes
+                      focus after crediting, so a keyboard user lands on the new count. */}
                   <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <CardTitle>Credit scholars' accounts</CardTitle>
-                        <CardDescription>
-                          {active.creditedTotalBase} of {active.scholarCount} credited
-                        </CardDescription>
-                      </div>
-                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                        {creditPct}%
-                      </span>
-                    </div>
-                    <Progress value={creditPct} className="mt-2 h-1.5" />
+                    <CardTitle id="credit-title" tabIndex={-1} className="outline-none">
+                      Credit scholars' accounts
+                    </CardTitle>
+                    <CardDescription>
+                      {active.creditedTotalBase} of {active.scholarCount} credited
+                    </CardDescription>
+                    <Progress
+                      value={creditPct}
+                      aria-label="Scholars credited"
+                      className="mt-2 h-1.5"
+                    />
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="divide-y rounded-lg border">
-                      {active.scholars.map((s) => {
+                    {listSearch}
+                    <div className="card-flush divide-y">
+                      {shownScholars.map((s) => {
                         const isDone = Boolean(s.creditedDate)
                         return (
                           <label
                             key={s.id}
-                            className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40"
+                            className={`flex items-center justify-between gap-3 px-4 py-3 ${
+                              isDone ? '' : 'cursor-pointer hover:bg-muted/40'
+                            }`}
                           >
                             <div className="flex items-center gap-3">
+                              {/* A credited scholar's box stays ticked and locked, so the
+                                  box and its "Credited 20 Sep" pill say the same thing. */}
                               <Checkbox
                                 disabled={isDone}
-                                checked={isDone ? false : checkedIds.includes(s.id)}
+                                checked={isDone ? true : checkedIds.includes(s.id)}
                                 onCheckedChange={() => toggleCheck(s.id)}
                               />
                               <div>
@@ -675,37 +852,53 @@ export function CoordinatorRemittances() {
                                 </p>
                               </div>
                             </div>
+                            {/* Not credited yet is a step not reached, so it is the grey
+                                not-started pill, not amber (amber means submitted or
+                                sent: DESIGN.md, the One Meaning Rule). */}
                             {isDone ? (
                               <StatusBadge
                                 status="verified"
                                 label={`Credited ${s.creditedDate}`}
                               />
                             ) : (
-                              <StatusBadge status="submitted" label="Not yet" />
+                              <StatusBadge status="not_started" label="Not yet" />
                             )}
                           </label>
                         )
                       })}
                     </div>
+                    {listCount}
 
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
                         disabled={selectedReady.length === 0}
-                        onClick={() =>
+                        onClick={() => {
                           creditRemittanceScholars({
                             remittanceId: active.id,
                             scholarIds: selectedReady,
                             allRemaining: false,
                           })
-                        }
+                          setCheckedIds([])
+                          // This button disables itself, so focus moves to the card's
+                          // title and its new count rather than dropping to the body.
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById('credit-title')
+                              ?.focus({ preventScroll: true }),
+                          )
+                        }}
                       >
-                        Credit the {selectedReady.length} selected
+                        {selectedReady.length === 0
+                          ? 'Credit the selected'
+                          : `Credit the ${selectedReady.length} selected`}
                       </Button>
-                      <Button
-                        type="button"
-                        onClick={() =>
+                      <ConfirmAction
+                        title="Credit everyone left?"
+                        description={`${active.scholarCount - active.creditedTotalBase} scholars on ${active.number} are not credited yet, including the ones not shown here. Each sees "${active.schoolName} credited it to your account" today.`}
+                        confirmLabel="Credit everyone left"
+                        onConfirm={() =>
                           creditRemittanceScholars({
                             remittanceId: active.id,
                             scholarIds: [],
@@ -713,37 +906,70 @@ export function CoordinatorRemittances() {
                           })
                         }
                       >
-                        Credit everyone left
-                      </Button>
+                        <Button type="button">Credit everyone left</Button>
+                      </ConfirmAction>
                     </div>
 
                     <Separator />
 
-                    <div className="space-y-2">
-                      <Label htmlFor="dispute-late">
-                        Found a mismatch? (needed to dispute)
-                      </Label>
-                      {disputeErr && (
-                        <p className="text-xs font-medium text-destructive">
-                          {disputeErr}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-2 sm:flex-nowrap">
-                        <Input
-                          id="dispute-late"
-                          placeholder="Describe mismatch before disputing"
-                          value={disputeText}
-                          onChange={(e) => setDisputeText(e.target.value)}
-                        />
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          onClick={handleDispute}
-                        >
-                          Dispute it
-                        </Button>
+                    {!disputing ? (
+                      <Button
+                        ref={disputeOpenerRef}
+                        type="button"
+                        variant="destructive"
+                        onClick={() => setDisputing(true)}
+                      >
+                        Found a mismatch? Dispute it…
+                      </Button>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="dispute-late">
+                            Why it doesn't match (needed)
+                          </Label>
+                          <Textarea
+                            rows={3}
+                            placeholder="e.g. Three scholars on our billing are not on the list."
+                            id="dispute-late"
+                            value={disputeText}
+                            aria-invalid={Boolean(disputeErr)}
+                            aria-describedby={disputeErr ? 'dispute-late-err' : undefined}
+                            onChange={(e) => {
+                              setDisputeText(e.target.value)
+                              if (disputeErr) setDisputeErr('')
+                            }}
+                          />
+                          {disputeErr && (
+                            <p
+                              id="dispute-late-err"
+                              role="alert"
+                              className="text-xs font-medium text-destructive"
+                            >
+                              {disputeErr}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={handleDispute}
+                          >
+                            Dispute it
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setDisputeErr('')
+                              setDisputing(false)
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </CardContent>
                 </Card>
               )}
@@ -751,17 +977,18 @@ export function CoordinatorRemittances() {
           )}
         </div>
 
-        <aside>
+        <aside aria-labelledby="remittances-list-title">
           <Card>
             <CardHeader>
-              <CardTitle>All remittances</CardTitle>
+              <CardTitle id="remittances-list-title">All remittances</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 p-3 pt-0">
               {cituRemittances.map((r) => (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setSelectedId(r.id)}
+                  aria-current={active?.id === r.id ? 'true' : undefined}
+                  onClick={() => openRemittance(r.id)}
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition-colors ${
                     active?.id === r.id
                       ? 'bg-accent text-accent-foreground'
@@ -794,10 +1021,25 @@ export function CoordinatorPortalSettings() {
   const [higherIsBetter, setHigherIsBetter] = useState(citu.higherIsBetter)
   const [passingGrade, setPassingGrade] = useState(citu.passingGrade)
 
+  // What scholars will see on the chosen primary colour: the portal's buttons, active nav
+  // item and progress bars use it, with white or near-black text (src/lib/contrast.ts).
+  const primaryValid = isHexColour(primaryColor)
+  const accentValid = isHexColour(accentColor)
+  const previewPrimary = primaryValid ? primaryColor : SCHOOL_PRIMARY_FALLBACK
+  const primaryText = readableTextOn(previewPrimary)
+  // The same colour as link text on the page, and the darker shade the portal uses for
+  // links when the colour itself is too light to read there.
+  const primaryLink = readableBrandText(previewPrimary)
+
   const handleSave = () => {
+    // A colour code that is not # plus six hex digits is not saved; the field says why.
+    if (!primaryValid || !accentValid) {
+      showToast('Nothing saved. Fix the colour code marked in red first.', 'info')
+      return
+    }
     savePortalSettings('citu', {
-      primaryColor: /^#[0-9a-fA-F]{6}$/.test(primaryColor) ? primaryColor : '#800000',
-      accentColor: /^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : '#F2C200',
+      primaryColor,
+      accentColor,
       gradingLowest,
       gradingHighest,
       higherIsBetter,
@@ -813,7 +1055,7 @@ export function CoordinatorPortalSettings() {
         description="How the school's portal looks to its scholars, and how its grades read."
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -822,7 +1064,7 @@ export function CoordinatorPortalSettings() {
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="flex items-center justify-between gap-4 rounded-lg border bg-muted/30 p-3.5">
+            <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 p-3.5">
               <div className="flex items-center gap-3">
                 <span className="size-11 shrink-0">
                   <Mark kind="school" primary={primaryColor} accent={accentColor} />
@@ -830,7 +1072,7 @@ export function CoordinatorPortalSettings() {
                 <div>
                   <p className="text-sm font-medium">{citu.short} Crest</p>
                   <p className="text-xs text-muted-foreground">
-                    Live preview with chosen colors
+                    Live preview with the chosen colours
                   </p>
                 </div>
               </div>
@@ -852,19 +1094,101 @@ export function CoordinatorPortalSettings() {
                 <input
                   type="color"
                   aria-label="Pick primary colour"
-                  className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
-                  value={
-                    /^#[0-9a-fA-F]{6}$/.test(primaryColor) ? primaryColor : '#800000'
-                  }
+                  className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5 touch:min-h-11 touch:min-w-11"
+                  value={primaryValid ? primaryColor : SCHOOL_PRIMARY_FALLBACK}
                   onChange={(e) => setPrimaryColor(e.target.value.toUpperCase())}
                 />
                 <Input
                   id="brand-primary"
                   className="font-mono uppercase"
                   value={primaryColor}
+                  aria-invalid={!primaryValid}
+                  aria-describedby="brand-primary-note"
                   onChange={(e) => setPrimaryColor(e.target.value)}
                 />
               </div>
+              {primaryValid ? (
+                // Two checks, one per line: the colour as a button fill (with the text
+                // drawn on it) and the colour as link text on the page.
+                <div id="brand-primary-note" className="space-y-2 pt-1">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-8 w-28 shrink-0 items-center justify-center rounded-lg text-sm font-medium"
+                      style={{
+                        backgroundColor: previewPrimary,
+                        color: primaryText.color,
+                      }}
+                    >
+                      Sample button
+                    </span>
+                    <p className="text-xs text-muted-foreground">
+                      {primaryText.color === WHITE ? 'White' : 'Near-black'} text on it
+                      reads at{' '}
+                      <span className="font-mono tabular-nums">
+                        {primaryText.ratio.toFixed(2)}:1
+                      </span>
+                      {primaryText.passes ? ', enough for WCAG AA.' : '.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {/* Drawn on the light portal page's own colour, so it previews the
+                        link as scholars will see it even while this screen is dark. */}
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-8 w-28 shrink-0 items-center justify-center rounded-lg text-sm font-medium underline underline-offset-4 ring-1 ring-foreground/10"
+                      style={{ color: primaryLink.color, backgroundColor: PAGE }}
+                    >
+                      Sample link
+                    </span>
+                    <p className="text-xs text-muted-foreground">
+                      {primaryLink.adjusted ? (
+                        <>
+                          As link text on the page it reads at{' '}
+                          <span className="font-mono tabular-nums">
+                            {primaryLink.ownRatio.toFixed(2)}:1
+                          </span>
+                          , too faint, so links use a darker shade,{' '}
+                          <span className="font-mono">
+                            {primaryLink.color.toUpperCase()}
+                          </span>{' '}
+                          (
+                          <span className="font-mono tabular-nums">
+                            {primaryLink.ratio.toFixed(2)}:1
+                          </span>
+                          ).
+                        </>
+                      ) : (
+                        <>
+                          As link text on the page it reads at{' '}
+                          <span className="font-mono tabular-nums">
+                            {primaryLink.ratio.toFixed(2)}:1
+                          </span>
+                          , enough for WCAG AA.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p
+                  id="brand-primary-note"
+                  className="text-xs font-medium text-destructive"
+                >
+                  Enter a colour as # and six hex digits, for example #800000.
+                </p>
+              )}
+              {primaryValid && !primaryText.passes && (
+                <Alert variant="destructive" className="mt-2">
+                  <AlertTriangle className="size-4" />
+                  <AlertTitle>Buttons in this colour will be hard to read</AlertTitle>
+                  <AlertDescription>
+                    Neither white nor near-black text reaches 4.5:1 on{' '}
+                    {primaryColor.toUpperCase()}, the least WCAG AA allows. Pick a darker
+                    or lighter shade so scholars can read the portal's buttons.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -873,17 +1197,27 @@ export function CoordinatorPortalSettings() {
                 <input
                   type="color"
                   aria-label="Pick secondary colour"
-                  className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
-                  value={/^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : '#F2C200'}
+                  className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5 touch:min-h-11 touch:min-w-11"
+                  value={accentValid ? accentColor : SCHOOL_ACCENT_FALLBACK}
                   onChange={(e) => setAccentColor(e.target.value.toUpperCase())}
                 />
                 <Input
                   id="brand-accent"
                   className="font-mono uppercase"
                   value={accentColor}
+                  aria-invalid={!accentValid}
+                  aria-describedby={accentValid ? undefined : 'brand-accent-note'}
                   onChange={(e) => setAccentColor(e.target.value)}
                 />
               </div>
+              {!accentValid && (
+                <p
+                  id="brand-accent-note"
+                  className="text-xs font-medium text-destructive"
+                >
+                  Enter a colour as # and six hex digits, for example #F2C200.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -920,11 +1254,11 @@ export function CoordinatorPortalSettings() {
                 value={higherIsBetter ? 'high' : 'low'}
                 onValueChange={(v) => setHigherIsBetter(v === 'high')}
               >
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                   <RadioGroupItem value="high" />
                   The highest grade
                 </label>
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 text-sm touch:min-h-11">
                   <RadioGroupItem value="low" />
                   The lowest grade
                 </label>
