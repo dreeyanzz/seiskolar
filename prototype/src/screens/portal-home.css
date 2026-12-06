@@ -614,7 +614,7 @@
   background: var(--home-chip-hover);
 }
 
-@media (pointer: coarse) {
+@media (width < 48rem), (pointer: coarse) {
   .portal-home__roles button {
     min-height: 2.75rem;
   }
