@@ -20,21 +20,34 @@ import React, { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import {
   AlertCircle,
+  Archive,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Banknote,
+  BookOpen,
+  Building2,
   FileCheck,
   GraduationCap,
+  Inbox,
+  KeyRound,
+  Landmark,
   LogOut,
   Moon,
+  School,
+  Settings,
   ShieldAlert,
   Sun,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
+import { RETURN_REASONS } from '../data/initialState.js'
 import { Mark } from '../components/Icons.jsx'
 import dostLogo from '../assets/dost-logo.png'
+// Photos for the homepage's hero and foot, supplied by the team (6 December 2026).
+import photoLaptops from '../assets/home/photo-laptops.webp'
+import photoRobotics from '../assets/home/photo-robotics.webp'
+import photoTablet from '../assets/home/photo-tablet.webp'
 import { SCHOOL_PRIMARY_FALLBACK, SEISKOLAR_NAVY } from '../lib/brand.ts'
 import { darken, isHexColour, readableBrandText } from '../lib/contrast.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -715,15 +728,25 @@ const WORKFLOW = [
 const HOME_SECTIONS = [
   { id: 'ledger-overview', label: 'Overview' },
   { id: 'workflow-steps', label: 'Workflow' },
+  { id: 'who-uses', label: 'Roles' },
   { id: 'dost-network', label: 'Regions & Schools' },
 ] as const
 
+// Glides to a section (jumps, with reduced motion) and moves focus there, so a screen
+// reader and the Tab key carry on from it. The section draws no focus ring
+// (portal-home.css): it is a landing point, not a control.
 function focusHomeSection(id: string) {
   const section = document.getElementById(id)
-  section?.focus({ preventScroll: true })
-  section?.scrollIntoView()
+  if (!section) return
+  section.focus({ preventScroll: true })
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
 }
 
+// A link to a part of the homepage. It scrolls within the page and leaves the address
+// as it is: it used to write ?section= into the address, and a reload then sent the
+// visitor back down to that section, which the team did not want (6 December 2026).
+// The homepage now always opens at its top.
 function HomeSectionLink({
   section,
   ...props
@@ -731,20 +754,279 @@ function HomeSectionLink({
   return (
     <a
       {...props}
-      href={`#/home?section=${section}`}
+      href="#/home"
       onClick={(event) => {
-        if (
-          event.currentTarget.href === window.location.href &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          !event.altKey
-        ) {
-          event.preventDefault()
-          focusHomeSection(section)
-        }
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        focusHomeSection(section)
       }}
     />
+  )
+}
+
+// The photos behind the hero, in the order they show.
+const HOME_PHOTOS = [photoTablet, photoLaptops, photoRobotics]
+
+// The hero's photos, after sei.dost.gov.ph: each shows for six seconds, then the next fades
+// in over it. They are decoration (empty alt text) under a frosted blue glass
+// (portal-home.css). With reduced motion the first photo stays. The team asked
+// (6 December 2026) for no pause button; WCAG 2.2.2 asks that moving content running for
+// more than five seconds can be paused, so the slow fade and reduced motion are what is
+// left of that.
+function HomePhotos() {
+  const [shown, setShown] = useState(0)
+  const [still] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  useEffect(() => {
+    if (still) return
+    const timer = window.setInterval(
+      () => setShown((i) => (i + 1) % HOME_PHOTOS.length),
+      6000,
+    )
+    return () => window.clearInterval(timer)
+  }, [still])
+
+  return (
+    <div className="portal-home__photos" aria-hidden="true">
+      {HOME_PHOTOS.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          decoding="async"
+          data-active={i === shown ? '' : undefined}
+          // The photo before the current one keeps its slow zoom while it is covered, so
+          // it never jumps as it goes (see "Depth" in portal-home.css). On the first
+          // load that is the last photo, which is not showing yet, so it does no harm.
+          data-leaving={
+            i === (shown + HOME_PHOTOS.length - 1) % HOME_PHOTOS.length ? '' : undefined
+          }
+        />
+      ))}
+    </div>
+  )
+}
+
+// The homepage's own scrollbar, in place of the browser's (the team asked for a custom one
+// that hides itself, 6 December 2026): a slim thumb floating over the right edge, so the
+// hero's photos and the footer reach the edge of the window. It shows while the page
+// scrolls, while a mouse is within 24px of the right edge, and while it is dragged, and
+// fades out a second after. Dragging the thumb scrolls the page; a press on the track
+// above or below it scrolls by most of a screen. The wheel, the keyboard and touch scroll
+// as before, and screen readers never meet it (aria-hidden). Other screens keep the
+// browser's scrollbar: the html class that hides it is removed when the homepage closes.
+function HomeScrollbar() {
+  const barRef = useRef<HTMLDivElement>(null)
+  const thumbRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const bar = barRef.current
+    const thumb = thumbRef.current
+    if (!bar || !thumb) return
+    const root = document.documentElement
+    root.classList.add('home-scrollbar')
+
+    let near = false
+    let dragging = false
+    let hideTimer = 0
+    const show = () => {
+      bar.setAttribute('data-visible', '')
+      window.clearTimeout(hideTimer)
+      if (near || dragging) return
+      hideTimer = window.setTimeout(() => bar.removeAttribute('data-visible'), 1000)
+    }
+
+    // The thumb's length is the share of the page in view; its place, how far down it is.
+    let frame = 0
+    const place = () => {
+      frame = 0
+      const view = window.innerHeight
+      const room = root.scrollHeight - view
+      bar.style.display = room > 0 ? '' : 'none'
+      if (room <= 0) return
+      const size = Math.max(40, (view * view) / root.scrollHeight)
+      thumb.style.height = `${size}px`
+      thumb.style.translate = `0 ${(window.scrollY / room) * (view - size)}px`
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(place)
+    }
+    place()
+
+    const onScroll = () => {
+      schedule()
+      show()
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      const wasNear = near
+      near = event.pointerType === 'mouse' && event.clientX >= window.innerWidth - 24
+      if (near || wasNear) show()
+    }
+    const onLeave = () => {
+      near = false
+      show()
+    }
+
+    let startY = 0
+    let startScroll = 0
+    const onThumbDown = (event: PointerEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      dragging = true
+      startY = event.clientY
+      startScroll = window.scrollY
+      thumb.setPointerCapture(event.pointerId)
+      bar.setAttribute('data-dragging', '')
+      show()
+    }
+    const onThumbMove = (event: PointerEvent) => {
+      if (!dragging) return
+      const view = window.innerHeight
+      const room = root.scrollHeight - view
+      const travel = view - thumb.offsetHeight
+      window.scrollTo(0, startScroll + ((event.clientY - startY) * room) / travel)
+    }
+    const onThumbUp = () => {
+      dragging = false
+      bar.removeAttribute('data-dragging')
+      show()
+    }
+    const onTrackDown = (event: PointerEvent) => {
+      if (event.target !== bar) return
+      const up = event.clientY < thumb.getBoundingClientRect().top
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollBy({
+        top: (up ? -0.9 : 0.9) * window.innerHeight,
+        behavior: reduce ? 'auto' : 'smooth',
+      })
+    }
+
+    // The page grows as its images load, and the window can be resized.
+    const observer = new ResizeObserver(schedule)
+    observer.observe(document.body)
+    window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    root.addEventListener('mouseleave', onLeave)
+    thumb.addEventListener('pointerdown', onThumbDown)
+    thumb.addEventListener('pointermove', onThumbMove)
+    thumb.addEventListener('pointerup', onThumbUp)
+    thumb.addEventListener('pointercancel', onThumbUp)
+    bar.addEventListener('pointerdown', onTrackDown)
+    return () => {
+      root.classList.remove('home-scrollbar')
+      window.clearTimeout(hideTimer)
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pointermove', onPointerMove)
+      root.removeEventListener('mouseleave', onLeave)
+      thumb.removeEventListener('pointerdown', onThumbDown)
+      thumb.removeEventListener('pointermove', onThumbMove)
+      thumb.removeEventListener('pointerup', onThumbUp)
+      thumb.removeEventListener('pointercancel', onThumbUp)
+      bar.removeEventListener('pointerdown', onTrackDown)
+    }
+  }, [])
+
+  return (
+    <div ref={barRef} className="portal-home__scrollbar" aria-hidden="true">
+      <div ref={thumbRef} className="portal-home__scrollbar-thumb" />
+    </div>
+  )
+}
+
+// The foot of the homepage, after sei.dost.gov.ph's: a closing line over a photo under the
+// same blue glass as the hero, then a dark panel whose top rises in one wide curve over the
+// photo, with the page's links. The closing line bookends the hero's "in view." and the
+// four words are the loading screen's. It keeps what the old one-line footer said (who
+// made the prototype, and that its data stays in this browser) and says plainly that this
+// is not DOST-SEI's own website, since the homepage now looks so much like it.
+function HomeFooter() {
+  return (
+    <footer className="portal-home__footer">
+      <div className="portal-home__closing">
+        <div className="portal-home__closing-photo" aria-hidden="true">
+          <img src={photoLaptops} alt="" decoding="async" loading="lazy" />
+        </div>
+        <h2 data-reveal="">
+          Every term, every filing, <em>in view.</em>
+        </h2>
+        <p
+          className="portal-home__closing-words"
+          data-reveal=""
+          style={{ '--d': 2 } as React.CSSProperties}
+        >
+          File · Check · Release · Settle
+        </p>
+        <a
+          className="portal-home__entry"
+          href="#/sign-in"
+          data-reveal=""
+          style={{ '--d': 3 } as React.CSSProperties}
+        >
+          Sign in <ArrowRight aria-hidden="true" />
+        </a>
+      </div>
+
+      <div className="portal-home__footer-info">
+        <div className="portal-home__footer-about">
+          <p className="portal-home__brand">
+            <span className="portal-home__brand-tile">
+              <span className="portal-home__brand-crop">
+                <img src={dostLogo} alt="" width="447" height="447" />
+              </span>
+            </span>
+            <span>SEIskolar</span>
+          </p>
+          <p>
+            A design prototype of SEIskolar, the filing and benefits system for DOST-SEI
+            undergraduate scholars, made by Team Asph for the Software Design course at
+            Cebu Institute of Technology – University.
+          </p>
+          <p>
+            It is not DOST-SEI’s own website. Its people and figures are made up, and the
+            demo’s data is stored in this browser.
+          </p>
+        </div>
+
+        <nav aria-labelledby="footer-sections-title">
+          <h2 id="footer-sections-title">On this page</h2>
+          <ul>
+            {HOME_SECTIONS.map(({ id, label }) => (
+              <li key={id}>
+                <HomeSectionLink section={id}>{label}</HomeSectionLink>
+              </li>
+            ))}
+            <li>
+              <a href="#/sign-in">Sign in</a>
+            </li>
+          </ul>
+        </nav>
+
+        <div>
+          <h2>DOST-SEI online</h2>
+          <ul>
+            <li>
+              <a href="https://www.sei.dost.gov.ph/" target="_blank" rel="noreferrer">
+                DOST-SEI website
+                <span className="sr-only"> (opens in a new tab)</span>
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            </li>
+            <li>
+              <a href="https://science-scholarships.ph/" target="_blank" rel="noreferrer">
+                DOST-SEI scholarships
+                <span className="sr-only"> (opens in a new tab)</span>
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </footer>
   )
 }
 
@@ -757,12 +1039,32 @@ function PublicLayout({
 }) {
   const { theme, toggleTheme } = useStore()
 
+  // The hero's photos reach up behind the header, so the two read as one panel, as on
+  // sei.dost.gov.ph. portal-home.css needs the header's height for that, and it changes
+  // when the header's links wrap to a second row on phones.
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+    const measure = () =>
+      header.parentElement?.style.setProperty(
+        '--home-header-h',
+        `${header.getBoundingClientRect().height}px`,
+      )
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <div className={isHome ? 'portal-home' : 'portal-home portal-home--signin'}>
       <div className="portal-home__frame">
-        <div className="portal-home__sky" aria-hidden="true" />
+        {/* The reading progress along the top of the window (portal-home.css). */}
+        {isHome && <div className="portal-home__progress" aria-hidden="true" />}
+        {isHome && <HomeScrollbar />}
 
-        <header className="portal-home__header">
+        <header ref={headerRef} className="portal-home__header">
           <a className="portal-home__brand" href="#/home" aria-label="SEIskolar homepage">
             <span className="portal-home__brand-tile">
               <span className="portal-home__brand-crop">
@@ -816,103 +1118,482 @@ function PublicLayout({
 
         <main>{children}</main>
 
-        <footer className="portal-home__footer">
-          <span>SEIskolar · Team Asph · Cebu Institute of Technology – University</span>
-          <span>Prototype data is stored in this browser.</span>
-        </footer>
+        {isHome && <HomeFooter />}
       </div>
     </div>
   )
 }
 
+// The loading screen before the homepage, after the loader on DOST-SEI's own site,
+// sei.dost.gov.ph, which the team sent as a screen recording (6 December 2026): an
+// emblem, a two-line statement and a line of small spaced capitals, centred, with one
+// soft, slanted band of light crossing them from left to right. Only what the band
+// passes over shows, brightest at its centre, so the words are never all visible at
+// once. Then the screen fades and the page shows through. Ours keeps the project's own
+// content: the DOST emblem, a line about SEIskolar, and its four workflows (the
+// swimlanes: file a Periodic Report, check a filing, release a batch, settle tuition).
+// sei's loader is near-black in either theme; ours takes the page colour of the theme
+// the visitor is in, light or dark. pf-intro in index.css holds the band and the timing
+// (about 4.7s; a plain 2.6s fade with reduced motion). It plays once per page load, and
+// only when the page opens on the homepage (#/ or #/home): coming back to the homepage
+// from sign-in does not replay it.
+let homeIntroPending = /^#?\/?(home)?(\?|$)/.test(window.location.hash)
+
+function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pf-intro fixed inset-0 z-100 grid place-items-center bg-background px-6"
+      // The screen's own animation is its fade-out; the sweep's events bubble up from
+      // the child and are skipped.
+      onAnimationStart={(e) => {
+        if (e.target === e.currentTarget) onLeave()
+      }}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onDone()
+      }}
+    >
+      {/* bg-background gives the logo's blend a backdrop: the band's mask makes this
+          box its own layer, and without a colour in it the blend would have nothing
+          to blend with. */}
+      <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
+        {/* The logo file has a white background, not a transparent one. In light mode
+            multiply drops the white into the page. In dark mode the logo is inverted
+            (black turns white, white turns black; the hue turn keeps the blue blue) and
+            screen drops the black, so the emblem shows white and blue on the dark page
+            instead of on a white tile. The crop frames the emblem and the DOST
+            lettering. */}
+        <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
+          <img
+            src={dostLogo}
+            alt=""
+            className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
+          />
+        </span>
+        <p className="max-w-[24rem] text-lg leading-snug font-bold text-foreground sm:text-xl">
+          Filing, review and benefits for every DOST-SEI scholar, in one place.
+        </p>
+        <p className="text-[0.6875rem] font-medium tracking-[0.22em] text-muted-foreground uppercase">
+          File · Check · Release · Settle
+        </p>
+      </div>
+    </div>
+  )
+}
+
+// The homepage's information beyond #17's workflow and network sections, added at the
+// team's request (6 December 2026) for a homepage with more to read. Every line comes
+// from 01-srs/SRS.md, in words a scholar uses, and none repeats another part of the page.
+
+// The five submission states (SRS §3.2–3.3: FR-SCH-004, FR-CHK-002, FR-CHK-004). The
+// first four follow one another; Returned leads back to Submitted when the scholar files
+// again, so the page draws it apart from the line.
+const FILING_STATES = [
+  {
+    id: 'not_started',
+    label: 'Not started',
+    detail: 'Nothing filed yet for this requirement.',
+  },
+  {
+    id: 'submitted',
+    label: 'Submitted',
+    detail: 'Your file is in and waits for the DOST Regional Office.',
+  },
+  {
+    id: 'under_review',
+    label: 'Under review',
+    detail: 'A checker at the Regional Office has claimed it.',
+  },
+  { id: 'verified', label: 'Verified', detail: 'Accepted. Nothing more to do for it.' },
+  {
+    id: 'returned',
+    label: 'Returned',
+    detail: 'Sent back with a reason. Fix it and file it again.',
+  },
+] as const
+
+// What SEIskolar replaces (SRS §1.1, W1, W2, W4 and W5): Periodic Reports filed in shared
+// Google Drive folders.
+const HOME_CHANGES = [
+  {
+    icon: KeyRound,
+    title: 'Signed in, not shared',
+    before: 'Anyone with the folder link could open, change or delete a scholar’s files.',
+    now: 'Every account signs in, and each scholar sees only their own records.',
+  },
+  {
+    icon: Archive,
+    title: 'Kept by DOST',
+    before: 'Folders belonged to scholars’ personal accounts and went with them.',
+    now: 'Every version and every decision is kept, and none can be edited or deleted.',
+  },
+  {
+    icon: Inbox,
+    title: 'One slot per document',
+    before: 'Files had no naming rule, so checkers opened folders one by one.',
+    now: 'Each requirement has its own slot, and checkers work through one queue.',
+  },
+] as const
+
+// The five roles (SRS §1.3 and §2.2), with the sign-in each one uses (ROLES in
+// initialState.js: the School portal or the DOST console). `role` is the ROLES id the
+// card's "Open the demo" button signs in as, the same demo people as the sign-in page's
+// one-click demo sign-ins.
+const HOME_ROLES = [
+  {
+    icon: BookOpen,
+    name: 'Scholar',
+    role: 'scholar',
+    portal: 'School portal',
+    detail:
+      'Files the Periodic Report each term, types in course grades, and follows each release and tuition payment.',
+  },
+  {
+    icon: School,
+    name: 'School Coordinator',
+    role: 'coordinator',
+    portal: 'School portal',
+    detail:
+      'A university employee who sets the school’s portal colours, grading scale and terms, and credits tuition.',
+  },
+  {
+    icon: Building2,
+    name: 'DOST Regional Office',
+    role: 'regional',
+    portal: 'DOST console',
+    detail:
+      'Sets each term’s checklist and deadline, checks filings, and sends release batches and tuition remittances.',
+  },
+  {
+    icon: Landmark,
+    name: 'DOST Central Office',
+    role: 'central',
+    portal: 'DOST console',
+    detail:
+      'Approves, returns or releases batches, and manages benefits and the Regional Office’s proposals.',
+  },
+  {
+    icon: Settings,
+    name: 'System administrator',
+    role: 'admin',
+    portal: 'DOST console',
+    detail:
+      'Keeps the reference data and DOST staff accounts, and makes no program decision.',
+  },
+] as const
+
+// What stays outside SEIskolar (SRS §1.2, Out of Scope; recorded amounts, ADR 0015).
+const HOME_LIMITS = [
+  {
+    title: 'It sends no money.',
+    detail: 'It records each step of a release; the bank transfer happens outside it.',
+  },
+  {
+    title: 'It calculates no amounts.',
+    detail: 'You see benefit ceilings and release amounts exactly as DOST recorded them.',
+  },
+  {
+    title: 'It takes no applications.',
+    detail: 'Applying and the qualifying exam stay on the DOST-SEI e-Application portal.',
+  },
+  {
+    title: 'It does not track return service.',
+    detail: 'Work after graduation under the Return Service Obligation is not covered.',
+  },
+] as const
+
 export function HomepageScreen() {
-  const { data, route } = useStore()
-  const section = HOME_SECTIONS.find(({ id }) => id === route.params.section)
+  const { data, route, signInAsRole } = useStore()
   const totalScholars = data.schools.reduce((sum, s) => sum + (s.scholarsCount || 0), 0)
   const activeSchools = data.schools.filter((s) => s.scholarsCount > 0).length
-
+  const stats = [
+    { value: totalScholars, label: 'demo scholars' },
+    { value: activeSchools, label: 'partner schools' },
+    { value: data.regions.length, label: 'DOST Regional Offices' },
+  ]
+  // While the loading screen plays, the homepage under it is inert, so a Tab press cannot
+  // land on a link nobody can see yet. 'leaving' is the loading screen's fade-out: the
+  // homepage starts showing through it then.
+  const [phase, setPhase] = useState<'intro' | 'leaving' | 'done'>(
+    homeIntroPending ? 'intro' : 'done',
+  )
   useEffect(() => {
-    if (section) focusHomeSection(section.id)
-    else window.scrollTo(0, 0)
-  }, [section])
+    homeIntroPending = false
+  }, [])
+
+  // The homepage opens at its top, and again once the loading screen is gone. An
+  // address still carrying ?section= (section links used to write it) is cleaned, so a
+  // reload does not send the visitor down the page.
+  const ready = phase === 'done'
+  const staleSection = Boolean(route.params.section)
+  useEffect(() => {
+    if (staleSection) window.history.replaceState(null, '', '#/home')
+    window.scrollTo(0, 0)
+  }, [ready, staleSection])
+
+  // Scroll reveal, after DOST-SEI's sei.dost.gov.ph: each [data-reveal] block shows when
+  // a fifth of it is on screen, and resets once it has wholly left the screen, so it plays
+  // again every time it scrolls back in, from above or below. It used to play only the
+  // first time, and the team found the page static after one scroll (6 December 2026).
+  // A block resets only when it is fully off screen, so nothing in view ever blinks out.
+  // portal-home.css holds the look (a block fades in and rises a little); --d staggers
+  // blocks that show together. Nothing is watched until the loading screen starts to
+  // fade, so the hero shows as it clears.
+  const pageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (phase === 'intro') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.intersectionRatio >= 0.2) entry.target.setAttribute('data-shown', '')
+          else if (!entry.isIntersecting) entry.target.removeAttribute('data-shown')
+        }
+      },
+      { threshold: [0, 0.2] },
+    )
+    pageRef.current
+      ?.querySelectorAll('[data-reveal]')
+      .forEach((el) => observer.observe(el))
+    return () => observer.disconnect()
+  }, [phase])
+
+  const delay = (d: number) => ({ '--d': d }) as React.CSSProperties
 
   return (
-    <PublicLayout isHome>
-      <section
-        id="ledger-overview"
-        className="portal-home__hero"
-        aria-labelledby="portal-home-title"
-        tabIndex={-1}
-      >
-        <h1 id="portal-home-title">
-          Your <span className="whitespace-nowrap">DOST-SEI</span> scholarship,{' '}
-          <em>in view.</em>
-        </h1>
-        <p className="portal-home__intro">
-          Submit your Periodic Report, follow its review, and track your stipend release
-          and tuition status in one place.
-        </p>
-        <HomeSectionLink section="workflow-steps" className="portal-home__learn">
-          See how it works <ArrowDown aria-hidden="true" />
-        </HomeSectionLink>
-      </section>
+    <>
+      {phase !== 'done' && (
+        <HomeIntro onLeave={() => setPhase('leaving')} onDone={() => setPhase('done')} />
+      )}
+      <div ref={pageRef} inert={!ready} data-phase={phase}>
+        <PublicLayout isHome>
+          <section
+            id="ledger-overview"
+            className="portal-home__hero"
+            aria-labelledby="portal-home-title"
+            tabIndex={-1}
+          >
+            <h1 id="portal-home-title" data-reveal="">
+              {/* Montserrat is wide, so keep the name from breaking at its hyphen. */}
+              Your <span className="whitespace-nowrap">DOST-SEI</span> scholarship,{' '}
+              <em>in view.</em>
+            </h1>
+            <p className="portal-home__intro" data-reveal="" style={delay(3)}>
+              Submit your Periodic Report, follow its review, and track your stipend
+              release and tuition status in one place.
+            </p>
+            <HomeSectionLink
+              section="workflow-steps"
+              className="portal-home__learn"
+              data-reveal=""
+              style={delay(4)}
+            >
+              See how it works <ArrowDown aria-hidden="true" />
+            </HomeSectionLink>
+            <HomePhotos />
+          </section>
 
-      <section
-        id="workflow-steps"
-        aria-labelledby="workflow-title"
-        tabIndex={-1}
-        className="portal-home__workflow"
-      >
-        <div className="portal-home__workflow-intro">
-          <h2 id="workflow-title">
-            From filing to <em>scholarship benefits.</em>
-          </h2>
-          <p>
-            See what happens at each step of the term, from the requirements you submit to
-            the benefits you can track.
-          </p>
-        </div>
-        <ul className="portal-home__workflow-list">
-          {WORKFLOW.map(({ icon: Icon, title, detail }) => (
-            <li key={title}>
-              <span className="portal-home__workflow-icon">
-                <Icon aria-hidden="true" />
-              </span>
-              <div>
-                <h3>{title}</h3>
-                <p>{detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <section
+            id="workflow-steps"
+            aria-labelledby="workflow-title"
+            tabIndex={-1}
+            className="portal-home__workflow"
+          >
+            <div className="portal-home__workflow-intro">
+              <h2 id="workflow-title" data-reveal="">
+                From filing to <em>scholarship benefits.</em>
+              </h2>
+              <p data-reveal="" style={delay(2)}>
+                See what happens at each step of the term, from the requirements you
+                submit to the benefits you can track.
+              </p>
+            </div>
+            <ul className="portal-home__workflow-list">
+              {WORKFLOW.map(({ icon: Icon, title, detail }, i) => (
+                <li key={title} data-reveal="" style={delay(i + 1)}>
+                  <span className="portal-home__workflow-icon">
+                    <Icon aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      <section
-        id="dost-network"
-        aria-labelledby="network-title"
-        tabIndex={-1}
-        className="portal-home__network"
-      >
-        <div className="portal-home__network-heading">
-          <h2 id="network-title">Regions and schools</h2>
-          <p>
-            The prototype includes {totalScholars.toLocaleString('en-PH')} demo scholars
-            across {activeSchools} partner schools.
-          </p>
-        </div>
-        <ul>
-          {DOST_MARKS.map((mark) => (
-            <li key={mark.id}>
-              <DostNetworkLogo variant={mark.variant} />
-              <div>
-                <p>{mark.label}</p>
-                <span>{mark.sub}</span>
+          <section aria-labelledby="status-title" className="portal-home__status">
+            <div className="portal-home__section-head">
+              <h2 id="status-title" data-reveal="">
+                One status for <em>every filing.</em>
+              </h2>
+              <p data-reveal="" style={delay(2)}>
+                Each document you file shows where it stands. Your term is cleared once
+                every mandatory document is verified.
+              </p>
+            </div>
+            <ol className="portal-home__states" data-reveal="">
+              {FILING_STATES.map(({ id, label, detail }, i) => (
+                <li key={id} data-state={id} style={{ '--s': i } as React.CSSProperties}>
+                  <span className="portal-home__state-dot" aria-hidden="true" />
+                  <p>{label}</p>
+                  <span>{detail}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="portal-home__status-notes">
+              <div data-reveal="">
+                <h3>If a document is returned</h3>
+                <p>
+                  The checker picks one of eight reasons, and “Other” always comes with a
+                  written note.
+                </p>
+                <ul className="portal-home__reasons">
+                  {RETURN_REASONS.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
               </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </PublicLayout>
+              <div className="portal-home__deadline" data-reveal="" style={delay(1)}>
+                <h3>Missed the deadline?</h3>
+                <p>
+                  Nothing is forfeited — file now, and what you are owed is released with
+                  a later batch.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="why-title" className="portal-home__why">
+            <div className="portal-home__section-head">
+              <h2 id="why-title" data-reveal="">
+                Built to replace <em>shared folders.</em>
+              </h2>
+              <p data-reveal="" style={delay(2)}>
+                Periodic Reports used to be filed in shared Google Drive folders.
+                SEIskolar keeps the same documents where only the right people can reach
+                them.
+              </p>
+            </div>
+            <ul className="portal-home__changes">
+              {HOME_CHANGES.map(({ icon: Icon, title, before, now }, i) => (
+                <li key={title} data-reveal="" style={delay(i)}>
+                  <span className="portal-home__change-icon">
+                    <Icon aria-hidden="true" />
+                  </span>
+                  <h3>{title}</h3>
+                  <p className="portal-home__before">
+                    <span>Before</span>
+                    <s>{before}</s>
+                  </p>
+                  <p className="portal-home__now">
+                    <span>Now</span>
+                    {now}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section
+            id="who-uses"
+            aria-labelledby="roles-title"
+            tabIndex={-1}
+            className="portal-home__people-section"
+          >
+            <div className="portal-home__section-head">
+              <h2 id="roles-title" data-reveal="">
+                Five roles, <em>one record.</em>
+              </h2>
+              <p data-reveal="" style={delay(2)}>
+                Each person signs in to the portal for their role and sees only what that
+                role may see.
+              </p>
+            </div>
+            <ul className="portal-home__people">
+              {HOME_ROLES.map(({ icon: Icon, name, role, portal, detail }, i) => (
+                <li key={name} data-reveal="" style={delay(i)}>
+                  <span className="portal-home__person-icon">
+                    <Icon aria-hidden="true" />
+                  </span>
+                  <h3>{name}</h3>
+                  <p
+                    className="portal-home__person-portal"
+                    data-portal={portal === 'School portal' ? 'school' : 'console'}
+                  >
+                    {portal}
+                  </p>
+                  <p>{detail}</p>
+                  <button
+                    type="button"
+                    className="portal-home__person-try"
+                    onClick={() => signInAsRole(role)}
+                  >
+                    Open the demo<span className="sr-only"> as the {name}</span>
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section
+            id="dost-network"
+            aria-labelledby="network-title"
+            tabIndex={-1}
+            className="portal-home__network"
+          >
+            <div className="portal-home__network-heading">
+              <h2 id="network-title" data-reveal="">
+                Regions and schools
+              </h2>
+              {/* The figures count up from zero as they show. A screen reader reads the
+                  final figure; the counting digits are drawn by CSS and hidden from it. */}
+              <dl className="portal-home__stats" data-reveal="" style={delay(2)}>
+                {stats.map(({ value, label }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      <span className="sr-only">{value.toLocaleString('en-PH')}</span>
+                      <span
+                        aria-hidden="true"
+                        className="portal-home__count"
+                        style={{ '--to': value } as React.CSSProperties}
+                      />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <ul>
+              {DOST_MARKS.map((mark, i) => (
+                <li key={mark.id} data-reveal="" style={delay(i)}>
+                  <DostNetworkLogo variant={mark.variant} />
+                  <div>
+                    <p>{mark.label}</p>
+                    <span>{mark.sub}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="limits-title" className="portal-home__limits">
+            <h2 id="limits-title" data-reveal="">
+              What SEIskolar does not do
+            </h2>
+            <ul>
+              {HOME_LIMITS.map(({ title, detail }, i) => (
+                <li key={title} data-reveal="" style={delay(i)}>
+                  <p>{title}</p>
+                  <span>{detail}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </PublicLayout>
+      </div>
+    </>
   )
 }
 

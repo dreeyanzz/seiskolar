@@ -11,6 +11,13 @@
    account-not-ready screens (font-display), after the condensed headings of DOST-SEI's
    science-scholarships.ph. One weight, Latin only, so it costs one small file. */
 @import '@fontsource/barlow-condensed/latin-600.css';
+/* The homepage's type, after DOST-SEI's own site, sei.dost.gov.ph (read 6 December 2026):
+   Montserrat for headings and figures, Hanken Grotesk for text, and Raleway for the coloured
+   second line of a heading. portal-home.css uses them on the homepage only; the variable
+   files carry every weight in one file per script. */
+@import '@fontsource-variable/montserrat/wght.css';
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource-variable/raleway/wght.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -372,6 +379,48 @@
   translate: 9.75rem 0;
 }
 
+/* The loading screen before the homepage (HomeIntro in PublicScreens.tsx), after the
+   loader on sei.dost.gov.ph, whose band these values copy (its .shimmer-mask and
+   sweep-light, read from the site on 6 December 2026). The contents are masked by a
+   gradient twice their width, slanted at -60deg: clear, then a soft rise to full at its
+   centre, then a soft fall to clear. Moving that mask from 140% to -50% carries the band
+   from beyond the left edge to beyond the right edge in 4s, slow at both ends, so only
+   what the band covers shows, brightest at its centre. sei's loader then fades away
+   after 4s, over 0.7s; this one does the same, and HomeIntro removes itself when the
+   fade ends: about 4.7s in all. */
+@keyframes pf-intro-sweep {
+  from {
+    mask-position: 140% 0;
+  }
+  to {
+    mask-position: -50% 0;
+  }
+}
+@keyframes pf-intro-out {
+  to {
+    opacity: 0;
+  }
+}
+.pf-intro {
+  animation: pf-intro-out 700ms ease-out 4000ms both;
+}
+.pf-intro-sweep {
+  mask-image: linear-gradient(
+    -60deg,
+    transparent 30%,
+    rgb(0 0 0 / 10%) 40%,
+    rgb(0 0 0 / 30%) 45%,
+    rgb(0 0 0 / 60%) 48%,
+    #000 50%,
+    rgb(0 0 0 / 60%) 52%,
+    rgb(0 0 0 / 30%) 55%,
+    rgb(0 0 0 / 10%) 60%,
+    transparent 70%
+  );
+  mask-size: 200% 100%;
+  animation: pf-intro-sweep 4s ease-in-out both;
+}
+
 /* Reduced motion: nothing slides or rises. Colours and words still change, by fading. */
 @media (prefers-reduced-motion: reduce) {
   .pf-drop,
@@ -388,6 +437,14 @@
   .pf-word > span,
   .pf-lead {
     animation-name: pf-fade;
+  }
+  /* The loading screen shows its contents whole, fading them in, and goes sooner. */
+  .pf-intro-sweep {
+    mask-image: none;
+    animation: pf-fade 600ms ease-out both;
+  }
+  .pf-intro {
+    animation-delay: 1900ms;
   }
 }
 
