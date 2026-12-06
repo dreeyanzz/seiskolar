@@ -5,17 +5,19 @@
 // The homepage (HomepageScreen and PublicLayout, near the end of this file, with
 // portal-home.css) is the blue landing page from #17, kept as it was.
 //
-// Sign in, signed out and account-not-ready share PublicFrame, styled after DOST-SEI's
-// science-scholarships.ph (a floating pill header, angled tabs, condensed uppercase
-// headings, colour bands) in the project's own colours: the school's colour on the School
-// portal (CIT-U's maroon), Ledger Navy on the DOST console, each with the darker shade
-// 04-high-fidelity/_style.css calls --brand-strong. Their header links back to the
-// homepage.
+// Sign in, signed out and account-not-ready share PublicFrame, which puts them on the
+// homepage's own page: its header (PublicLayout), its faces, its card and field colours
+// (portal-home.css, .portal-home--signin), with the portal's colour on the card. They first had a look of their own, after DOST-SEI's science-scholarships.ph (a
+// floating pill header, angled tabs, condensed uppercase headings, colour bands in a
+// gradient); the team asked on 7 December 2026 for them to follow the homepage, because
+// the two looked like different sites, and to keep the portal's colour (the school's red
+// on the School portal). The portal a form signs in to is also named on the card, with the
+// school's crest on the School portal (PortalName).
 //
 // Their motion follows a sliding sign-in panel the team chose as a reference: on a desktop
-// the colour panel slides across the sign-in card to switch portal, while its words and
-// the forms under it cross-fade and the page's colour turns from one portal's to the
-// other's. The keyframes and transitions are the pf- rules in src/index.css.
+// the colour panel slides across the sign-in card to switch portal, while its words and the
+// forms under it cross-fade and the portal's colour fades from one to the other. The keyframes and transitions are the pf- rules in
+// src/index.css.
 import React, { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import {
@@ -49,7 +51,7 @@ import photoLaptops from '../assets/home/photo-laptops.webp'
 import photoRobotics from '../assets/home/photo-robotics.webp'
 import photoTablet from '../assets/home/photo-tablet.webp'
 import { SCHOOL_PRIMARY_FALLBACK, SEISKOLAR_NAVY } from '../lib/brand.ts'
-import { darken, isHexColour, readableBrandText } from '../lib/contrast.ts'
+import { isHexColour, readableBrandText } from '../lib/contrast.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -87,10 +89,19 @@ const COPY = {
   },
 } as const
 
-// The page around the three screens: the portal's pill header, then the screen centred
-// below it. The header and the colour bands paint in --pf-fill and --pf-strong, set here,
-// so they keep the portal's colour in dark mode as well. index.css registers both as
-// colours, so a portal switch fades the whole page from one portal's colour to the other's.
+// The page around the three screens is the homepage's own (PublicLayout, further down):
+// its header, with the SEIskolar mark, the theme switch and "Back to homepage", drawn in
+// ink on the homepage's pale page, then the screen centred below it. (A strip of colour
+// behind the header, first a photo under the hero's blue glass and then flat, was taken
+// out when the team found it off, 7 December 2026.) The faces, the card's frame and the
+// field colours come from portal-home.css
+// (.portal-home--signin), so the sign-in screens and the homepage read as one site.
+// The portal's colour (--pf-fill, set here) is the school's own colour on the School
+// portal (CIT-U's maroon) and Ledger Navy on the DOST console: the team asked to keep the
+// school's red when the screens moved to the homepage's look (7 December 2026). It paints
+// the card's colour panel, the chosen portal tab and the main buttons, flat, in both
+// themes, and
+// index.css registers it as a colour, so a portal switch fades it from one to the other.
 function PublicFrame({
   portal,
   wide = false,
@@ -100,95 +111,73 @@ function PublicFrame({
   wide?: boolean
   children: React.ReactNode
 }) {
-  const { data, theme, toggleTheme } = useStore()
+  const { data, theme } = useStore()
   const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  // In dark mode the console's Ledger Navy all but vanished on the homepage's dark navy
+  // card (about 1.2:1), so it takes a brighter navy there that still holds white text at
+  // 6:1 and stands apart from the card at about 2.6:1.
   const chosen =
     portal === 'console'
-      ? SEISKOLAR_NAVY
+      ? theme === 'dark'
+        ? '#2a64a8'
+        : SEISKOLAR_NAVY
       : isHexColour(citu?.primaryColor)
         ? citu.primaryColor
         : SCHOOL_PRIMARY_FALLBACK
-  // White text sits on these fills, so a pale school colour gives way to the darker shade
-  // of it that reads (CIT-U's maroon and Ledger Navy are used as they are).
+  // White text sits on this fill, so a pale school colour gives way to the darker shade of
+  // it that reads (CIT-U's maroon and Ledger Navy are used as they are).
   const fill = readableBrandText(chosen).color
-  const strong = darken(fill, 0.27)
-  const nextTheme = theme === 'dark' ? 'light' : 'dark'
 
   return (
-    <div
-      className="pf-frame flex min-h-svh flex-col bg-background"
-      style={{ '--pf-fill': fill, '--pf-strong': strong } as React.CSSProperties}
-    >
-      <header className="pf-drop px-3 pt-3 sm:px-6 sm:pt-5">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 rounded-full bg-(image:--pf-band) py-1.5 pr-1.5 pl-1.5 text-white shadow-[0_14px_32px_-18px_var(--pf-strong)]">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white p-1.5">
-            <Mark
-              kind={portal === 'console' ? 'seiskolar' : 'school'}
-              primary={citu.primaryColor}
-              accent={citu.accentColor}
-            />
-          </span>
-          <div key={portal} className="pf-fade min-w-0 flex-1 leading-tight">
-            <p className="truncate text-xs text-white/80">
-              {portal === 'console'
-                ? 'DOST-SEI Regional & Central Console'
-                : 'Scholar Portal · Powered by SEIskolar'}
-            </p>
-            <p className="line-clamp-2 text-sm font-semibold sm:truncate sm:text-base">
-              {portal === 'console' ? 'SEIskolar' : citu.name}
-            </p>
-          </div>
-          {/* Back to the blue homepage (#/home, HomepageScreen). The words show from the
-              small breakpoint up; on phones the arrow alone, named by aria-label. */}
-          <Button
-            asChild
-            variant="ghost"
-            className="h-11 min-w-11 shrink-0 gap-1.5 rounded-full px-3 text-sm font-medium text-white hover:bg-white/15 hover:text-white focus-visible:border-white focus-visible:ring-white/60"
-          >
-            <a href="#/home" aria-label="Back to homepage">
-              <ArrowLeft className="size-4" />
-              <span className="hidden sm:inline">Homepage</span>
-            </a>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="-ml-2 size-11 shrink-0 rounded-full text-white hover:bg-white/15 hover:text-white focus-visible:border-white focus-visible:ring-white/60"
-            aria-label={`Switch to ${nextTheme} mode`}
-            onClick={toggleTheme}
-          >
-            {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
-          </Button>
-        </div>
-      </header>
-
-      <main
-        id="main-content"
-        className="flex flex-1 flex-col items-center px-4 pt-6 pb-8 sm:pt-7"
+    <PublicLayout>
+      <div
+        className="pf-frame flex flex-col items-center px-4 pt-6 pb-12 sm:pt-8"
+        style={{ '--pf-fill': fill } as React.CSSProperties}
       >
         <div
           className={cn(
-            'pf-rise my-auto flex w-full max-w-[27rem] flex-col items-center gap-5',
+            'pf-rise flex w-full max-w-[27rem] flex-col items-center gap-5',
             wide && 'md:max-w-[56rem]',
           )}
         >
           {children}
         </div>
-      </main>
-    </div>
+      </div>
+    </PublicLayout>
   )
 }
 
+// The homepage's panel: its pale edge, its soft blue shadow and its large radius
+// (.portal-home__panel in portal-home.css). bg-card and border take the homepage's
+// colours from .portal-home--signin.
 const CARD =
-  'w-full overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-[0_24px_48px_-30px_color-mix(in_oklch,var(--pf-strong)_55%,transparent)] dark:shadow-[0_28px_56px_-28px_rgb(0_0_0/0.8)]'
+  'w-full overflow-hidden rounded-[1.35rem] border bg-card text-card-foreground shadow-[0_0.7rem_2rem_rgb(5_48_104/0.19)] dark:shadow-[0_1rem_2.5rem_rgb(0_0_0/0.45)]'
 
-// The soft light in a colour band's top right, as on the reference's date cards.
-function BandGlow() {
+// The portal a form signs in to, named at the top of the card with its mark: the school's
+// crest and name on the School portal, SEIskolar's mark on the DOST console.
+function PortalName({ portal }: { portal: Portal }) {
+  const { data } = useStore()
+  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_120%_at_85%_0%,rgb(255_255_255/0.16),transparent_70%)]"
-    />
+    <div className="flex items-center gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full border bg-white p-1.5">
+        <Mark
+          kind={portal === 'console' ? 'seiskolar' : 'school'}
+          primary={citu.primaryColor}
+          accent={citu.accentColor}
+        />
+      </span>
+      <div className="min-w-0 leading-tight">
+        <p className="truncate text-xs text-muted-foreground">
+          {portal === 'console'
+            ? 'DOST-SEI Regional & Central Console'
+            : 'Scholar Portal · Powered by SEIskolar'}
+        </p>
+        <p className="line-clamp-2 text-sm font-semibold">
+          {portal === 'console' ? 'SEIskolar' : citu.name}
+        </p>
+      </div>
+    </div>
   )
 }
 
@@ -215,13 +204,13 @@ function RiseWords({ text }: { text: string }) {
   )
 }
 
-// A colour band's contents: the screen's condensed uppercase heading and one line. No icon
-// tile beside the heading: the team found a frosted icon square there generic, and the
-// heading carries the band on its own.
+// A colour band's contents: the screen's heading, in the homepage's Montserrat Bold and
+// sentence case, and one line. No icon tile beside the heading: the team found a frosted
+// icon square there generic, and the heading carries the band on its own.
 function BandHeading({ title, lead }: { title: string; lead: React.ReactNode }) {
   return (
     <div className="relative px-6 pt-5 pb-4">
-      <h1 className="font-display text-[2.75rem] leading-[0.95] font-semibold tracking-[0.01em] uppercase">
+      <h1 className="text-[2rem] leading-[1.1] font-bold tracking-[-0.03em]">
         <RiseWords text={title} />
       </h1>
       <p className="pf-lead mt-2 text-sm text-white/85">{lead}</p>
@@ -229,7 +218,7 @@ function BandHeading({ title, lead }: { title: string; lead: React.ReactNode }) 
   )
 }
 
-// A card topped by the portal's colour band. The body follows on the card.
+// A card topped by a flat band in the portal's colour. The body follows on the card.
 function PublicCard({
   title,
   lead,
@@ -241,8 +230,7 @@ function PublicCard({
 }) {
   return (
     <section className={CARD}>
-      <div className="relative bg-(image:--pf-band) text-white">
-        <BandGlow />
+      <div className="relative bg-(--pf-fill) text-white">
         <BandHeading title={title} lead={lead} />
       </div>
       {children}
@@ -250,8 +238,9 @@ function PublicCard({
   )
 }
 
-// The School portal / DOST console switch on phones and tablets: two angled tabs, as on
-// the reference, with a colour fill that slides to the chosen one.
+// The School portal / DOST console switch on phones and tablets: two round tabs, the
+// chosen one filled with the portal's colour (white text) by a fill that slides across,
+// the other ink text in a pale outline.
 function PortalTabs({
   portal,
   onChange,
@@ -260,20 +249,20 @@ function PortalTabs({
   onChange: (p: Portal) => void
 }) {
   const tab =
-    'relative z-10 h-11 w-36 flex-none -skew-x-12 rounded-md border-primary-text/40 bg-transparent px-0 text-sm font-semibold text-primary-text transition-colors duration-300 hover:text-primary-text data-active:border-transparent data-active:bg-transparent data-active:text-white data-active:shadow-none dark:text-primary-text dark:data-active:border-transparent dark:data-active:bg-transparent dark:data-active:text-white'
+    'relative z-10 h-11 w-36 flex-none rounded-full border-border bg-transparent px-0 text-sm font-bold text-foreground transition-colors duration-300 hover:text-foreground data-active:border-transparent data-active:bg-transparent data-active:text-white data-active:shadow-none dark:border-border dark:text-foreground dark:data-active:border-transparent dark:data-active:bg-transparent dark:data-active:text-white'
   return (
     <Tabs value={portal} onValueChange={(v) => onChange(v as Portal)}>
       <TabsList aria-label="Portal" className="relative h-auto gap-3 bg-transparent p-0">
         <span
           aria-hidden="true"
-          className="pf-tab-fill absolute inset-y-0 left-0 w-36 -skew-x-12 rounded-md bg-(image:--pf-band)"
+          className="pf-tab-fill absolute inset-y-0 left-0 w-36 rounded-full bg-(--pf-fill)"
           data-portal={portal}
         />
         <TabsTrigger value="school" className={tab}>
-          <span className="skew-x-12">School portal</span>
+          School portal
         </TabsTrigger>
         <TabsTrigger value="console" className={tab}>
-          <span className="skew-x-12">DOST console</span>
+          DOST console
         </TabsTrigger>
       </TabsList>
     </Tabs>
@@ -296,7 +285,7 @@ function PillArrow({ className }: { className?: string }) {
 }
 
 const PILL =
-  'h-12 w-full justify-between rounded-full pr-2 pl-6 text-base font-semibold active:scale-[0.98]'
+  'h-12 w-full justify-between rounded-full pr-2 pl-6 text-base font-bold active:scale-[0.98]'
 
 // One portal's sign-in form, with its own fields, so switching portal never carries typed
 // text across. Its field ids carry the portal, because both forms are on the page at once.
@@ -359,9 +348,13 @@ function SignInForm({ portal }: { portal: Portal }) {
 
   return (
     <>
+      <div className="px-6 pt-5 md:px-8 md:pt-8">
+        <PortalName portal={portal} />
+      </div>
+
       {/* On a desktop the heading sits on the form's half; on phones the band carries it. */}
-      <div className="hidden px-8 pt-8 md:block">
-        <h1 className="font-display text-5xl leading-[0.95] font-semibold tracking-[0.01em] text-primary-text uppercase">
+      <div className="hidden px-8 pt-5 md:block">
+        <h1 className="text-[2.5rem] leading-[1.1] font-bold tracking-[-0.03em] text-foreground">
           <RiseWords text="Sign in" />
         </h1>
         <p className="pf-lead mt-2 text-sm text-muted-foreground">{copy.lead}</p>
@@ -438,7 +431,7 @@ function SignInForm({ portal }: { portal: Portal }) {
 
       <div className="space-y-3 px-6 pt-3 pb-6 md:px-8 md:pb-8">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Prototype accounts</h2>
+          <h2 className="text-sm font-bold">Prototype accounts</h2>
           <Button
             type="button"
             variant="link"
@@ -496,16 +489,15 @@ export function SignInScreen() {
       </div>
 
       <section className={cn(CARD, 'relative md:grid md:min-h-[38rem] md:grid-cols-2')}>
-        {/* The colour panel: the band at the top of the card on phones; on a desktop the
-            half of the card over the portal that is not showing, sliding across on a
-            switch. */}
+        {/* The colour panel, flat, in the portal's colour: the band at the top of the card on
+            phones; on a desktop the half of the card over the portal that is not showing,
+            sliding across on a switch. */}
         <div
           className={cn(
-            'pf-panel relative bg-(image:--pf-band) text-white md:absolute md:inset-y-0 md:left-1/2 md:z-10 md:w-1/2',
+            'pf-panel relative bg-(--pf-fill) text-white md:absolute md:inset-y-0 md:left-1/2 md:z-10 md:w-1/2',
             portal === 'console' && 'md:-translate-x-full',
           )}
         >
-          <BandGlow />
           <div className="md:hidden">
             {/* Keyed by portal, so a tab switch replays the heading and its line. */}
             <BandHeading key={portal} title="Sign in" lead={COPY[portal].lead} />
@@ -528,7 +520,7 @@ export function SignInScreen() {
                       accent={citu.accentColor}
                     />
                   </span>
-                  <h2 className="font-display text-4xl leading-[0.95] font-semibold tracking-[0.01em] uppercase">
+                  <h2 className="text-[1.75rem] leading-[1.15] font-bold tracking-[-0.03em] text-balance">
                     <RiseWords text={COPY[p].otherTitle} />
                   </h2>
                   <p className="pf-lead max-w-[18rem] text-sm text-white/85">
@@ -536,7 +528,7 @@ export function SignInScreen() {
                   </p>
                   <Button
                     variant="outline"
-                    className="mt-2 h-11 gap-3 rounded-full border-white/70 bg-transparent pr-1.5 pl-5 text-sm font-semibold text-white hover:border-white hover:bg-white/10 hover:text-white focus-visible:border-white focus-visible:ring-white/60 active:scale-[0.97] dark:border-white/70 dark:bg-transparent dark:hover:bg-white/10"
+                    className="mt-2 h-11 gap-3 rounded-full border-white/70 bg-transparent pr-1.5 pl-5 text-sm font-bold text-white hover:border-white hover:bg-white/10 hover:text-white focus-visible:border-white focus-visible:ring-white/60 active:scale-[0.97] dark:border-white/70 dark:bg-transparent dark:hover:bg-white/10"
                     onClick={() => {
                       focusEmail.current = true
                       setPortalPreview(other)
@@ -957,7 +949,9 @@ function HomeFooter() {
         <div className="portal-home__closing-photo" aria-hidden="true">
           <img src={photoLaptops} alt="" decoding="async" loading="lazy" />
         </div>
-        <h2 data-reveal="">Sign in to SEIskolar</h2>
+        <h2 data-reveal="">
+          Sign in to <span className="portal-home__emph">SEIskolar</span>
+        </h2>
         <p
           className="portal-home__closing-note"
           data-reveal=""
@@ -1391,7 +1385,8 @@ export function HomepageScreen() {
             tabIndex={-1}
           >
             <h1 id="portal-home-title" data-reveal="">
-              Submit and track your scholarship requirements
+              Submit and track your{' '}
+              <span className="portal-home__emph">scholarship requirements</span>
             </h1>
             <p className="portal-home__intro" data-reveal="" style={delay(3)}>
               SEIskolar is the online filing system for DOST-SEI undergraduate scholars.

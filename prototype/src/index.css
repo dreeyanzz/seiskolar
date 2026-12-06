@@ -7,14 +7,13 @@
    per-script files with unicode-range, so a browser fetches only the scripts on the page. */
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/jetbrains-mono';
-/* Barlow Condensed SemiBold: only the big uppercase headings of the sign-in, signed-out and
-   account-not-ready screens (font-display), after the condensed headings of DOST-SEI's
-   science-scholarships.ph. One weight, Latin only, so it costs one small file. */
-@import '@fontsource/barlow-condensed/latin-600.css';
-/* The homepage's type, after DOST-SEI's own site, sei.dost.gov.ph (read 6 December 2026):
-   Montserrat for headings and figures, and Hanken Grotesk for text. portal-home.css uses
-   them on the homepage only; the variable files carry every weight in one file per
-   script. */
+/* The homepage's type, after the faces of DOST-SEI's homepage banner (7 December 2026):
+   Raleway for headings and small labels, Montserrat for the big figures, the gradient
+   words and the SEIskolar name, and Hanken Grotesk for text and buttons. portal-home.css
+   uses them on the homepage and the sign-in, signed-out and account-not-ready screens,
+   and says which face and weight goes where. The variable files carry every weight in
+   one file per script. */
+@import '@fontsource-variable/raleway/wght.css';
 @import '@fontsource-variable/montserrat/wght.css';
 @import '@fontsource-variable/hanken-grotesk/wght.css';
 
@@ -94,7 +93,6 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-display: 'Barlow Condensed', var(--font-sans);
   --font-sans: 'Geist Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
@@ -225,34 +223,23 @@
 /* The motion of the sign-in, signed-out and account-not-ready screens (PublicFrame in
    screens/PublicScreens.tsx), after the sliding sign-in panel the team chose as a reference.
 
-   --pf-fill and --pf-strong are the portal's colour and its darker shade. Registered as
-   colours, they can be transitioned, so on a portal switch the header, the colour panel and
-   the tab fill all turn from one portal's colour to the other's together. --pf-band, the
-   gradient that paints them, is rebuilt from the two on every frame of that change. */
+   --pf-fill is the portal's colour: the school's own on the School portal (CIT-U's maroon),
+   Ledger Navy on the DOST console. Registered as a colour, it can be transitioned, so on a
+   portal switch the colour panel, the chosen tab and the main buttons all turn from
+   one portal's colour to the other's together. It paints them flat: the gradient band it
+   once made with a darker shade went when these screens took the homepage's look
+   (7 December 2026). */
 @property --pf-fill {
   syntax: '<color>';
   inherits: true;
   initial-value: #16365c;
 }
-@property --pf-strong {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #0f2643;
-}
 .pf-frame {
-  --pf-band: linear-gradient(105deg, var(--pf-strong), var(--pf-fill));
-  transition:
-    --pf-fill 700ms cubic-bezier(0.7, 0, 0.2, 1),
-    --pf-strong 700ms cubic-bezier(0.7, 0, 0.2, 1);
+  transition: --pf-fill 700ms cubic-bezier(0.7, 0, 0.2, 1);
 }
 
-/* Entrance: the header drops in, then the screen rises into place, once per page load. */
-@keyframes pf-drop {
-  from {
-    opacity: 0;
-    translate: 0 -12px;
-  }
-}
+/* Entrance: the screen rises into place, once per page load. (The header is the
+   homepage's, which does not move.) pf-fade is also used by the invitations and forms below. */
 @keyframes pf-rise {
   from {
     opacity: 0;
@@ -264,14 +251,8 @@
     opacity: 0;
   }
 }
-.pf-drop {
-  animation: pf-drop 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
 .pf-rise {
   animation: pf-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
-}
-.pf-fade {
-  animation: pf-fade 400ms ease-out both;
 }
 
 /* Moving text. A heading's words (RiseWords in PublicScreens.tsx) rise into place one
@@ -294,7 +275,9 @@
 .pf-word {
   display: inline-block;
   overflow: clip;
-  overflow-clip-margin: 0.06em;
+  /* 0.1em: Raleway's descenders (the g of "Sign in") reach almost to the line's edge, and
+     a word that starts 115% down is still fully outside this margin. */
+  overflow-clip-margin: 0.1em;
   vertical-align: top;
 }
 .pf-word > span {
@@ -422,7 +405,6 @@
 
 /* Reduced motion: nothing slides or rises. Colours and words still change, by fading. */
 @media (prefers-reduced-motion: reduce) {
-  .pf-drop,
   .pf-rise {
     animation: none;
   }

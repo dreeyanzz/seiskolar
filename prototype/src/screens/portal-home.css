@@ -35,20 +35,37 @@
   font-family: var(--home-font-text);
 }
 
-/* Type after DOST-SEI's own site, sei.dost.gov.ph (read 6 December 2026, when the team
-   leader asked for a calmer homepage in DOST's own manner): Montserrat Bold for headings,
-   the stat figures and the brand, and Hanken Grotesk for all other text. (Raleway set a
-   coloured second line under each heading until the team asked for plain, one-colour
-   headings, 6 December 2026.) The faces are imported in index.css. Only the homepage uses
-   them: the sign-in screens keep Barlow Condensed after science-scholarships.ph, and the
-   portals keep Geist from 04-high-fidelity. */
+/* Type after the faces of DOST-SEI's homepage banner, which the team sent on 7 December
+   2026 with each line's face and weight, asking for the same faces here:
+   - Raleway Bold (700) for every heading, as the banner's "UNDERGRADUATE SCHOLARSHIPS".
+     Raleway draws old-style figures by default, so headings ask for lining ones.
+   - Montserrat ExtraBold (800) for the big figures (.portal-home__count) and the gradient
+     words (.portal-home__emph), as the banner's gradient "2027". Montserrat also keeps
+     the SEIskolar name in the header and the foot, at its own weight.
+   - Raleway Light (300) for the short label under each big figure (the stat labels), as
+     the banner's "DOST – Science Education Institute" sits over its "2027". At 15px, as
+     a light weight needs the size to stay legible.
+   - Hanken Grotesk for all other text, and Hanken Grotesk Bold (700) on the buttons, as
+     the banner's "View List of Examinees" and "Download Test Permit".
+   Before this, headings were Montserrat Bold, after sei.dost.gov.ph (6 December 2026),
+   and before that Raleway set a coloured second line under each heading until the team
+   asked for plain, one-colour headings. The faces are imported in index.css. The
+   homepage and the sign-in screens use them (the sign-in screens set their headings in
+   Barlow Condensed capitals until the team asked them to follow the homepage, 7 December
+   2026); the portals keep Geist from 04-high-fidelity. */
 .portal-home {
   --home-font-text: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --home-font-heading: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
+  --home-font-heading: 'Raleway Variable', ui-sans-serif, system-ui, sans-serif;
+  --home-font-display: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
-.portal-home :is(h1, h2, h3, .portal-home__brand, .portal-home__count) {
+.portal-home :is(h1, h2, h3) {
   font-family: var(--home-font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+.portal-home :is(.portal-home__brand, .portal-home__count, .portal-home__emph) {
+  font-family: var(--home-font-display);
 }
 
 .dark .portal-home {
@@ -154,6 +171,11 @@
   white-space: nowrap;
 }
 
+/* Buttons in Hanken Grotesk Bold, as the banner's buttons (see the type note above). */
+.portal-home :is(.portal-home__entry, .portal-home__learn) {
+  font-weight: 700;
+}
+
 .portal-home__nav a {
   border-radius: 0.25rem;
 }
@@ -228,13 +250,51 @@
 }
 
 /* A plain sentence, not a slogan, so it is set a step smaller than the old two-word
-   headline and balanced over its lines. */
+   headline and balanced over its lines. 23ch keeps it to two lines with the emphasised
+   "scholarship requirements" whole on the second, in Raleway and Montserrat ExtraBold,
+   which are wider than the Montserrat Bold it was measured for (19ch split the phrase). */
 .portal-home__hero h1 {
-  max-width: 19ch;
+  max-width: 23ch;
   margin-inline: auto;
   font-size: clamp(2rem, 4.4vw, 4rem);
   line-height: 1.05;
   text-wrap: balance;
+}
+
+/* Emphasis in the colours of the "Let's build this nation together" banner the team sent
+   on 7 December 2026, asking for its yellow-to-blue lettering on the homepage's key words.
+   For these words only, it sets aside the 6 December asks for one-colour headings and no
+   gradients (see the type and motion notes in this file). Two places use it, both on the
+   blue glass: the hero's "scholarship requirements" and the closing "SEIskolar".
+   The stops were sampled from the banner's lettering: #f6ce6c, #b5c789, #5bbca6, #3b9199
+   and #196689. The banner sets them on a pale grey, where its deep blue end shows; on the
+   hero's blue (--home-sky) that end would vanish, so the last three were lightened, keeping
+   their hue, until every stop reads at 4.5:1 or more on --home-sky. On the light page every
+   stop is under 2:1, so the class is for words on the blue glass only. Each line of a
+   wrapped phrase gets the whole gradient (box-decoration-break), and in forced-colours mode
+   the words fall back to the system text colour. */
+.portal-home__emph {
+  font-weight: 800;
+  background: linear-gradient(
+    90deg,
+    #f6ce6c,
+    #b5c789 25%,
+    #6acbb4 50%,
+    #74c8d0 75%,
+    #7dc4eb
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (forced-colors: active) {
+  .portal-home__emph {
+    background: none;
+    color: CanvasText;
+  }
 }
 
 .portal-home__intro {
@@ -328,7 +388,7 @@
 .portal-home__workflow h3 {
   margin-bottom: 0.3rem;
   font-size: 1.05rem;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.015em;
   text-wrap: pretty;
 }
@@ -377,13 +437,76 @@
   font-size: 0.75rem;
 }
 
-.portal-home--signin .portal-home__frame {
-  max-width: 68rem;
+/* The sign-in, signed-out and account-not-ready screens (PublicFrame in PublicScreens.tsx)
+   on the homepage's page, filling the window as the homepage does (this rule used to hold
+   them in a 68rem column). The components on their cards read the tokens below, so the
+   card and its fields take the homepage's colours: its ink and muted text, its pale lines
+   and field edges at 3:1 or more. The team asked for them to follow the homepage,
+   7 December 2026. */
+.portal-home--signin {
+  --card: #fff;
+  --card-foreground: var(--home-ink);
+  --foreground: var(--home-ink);
+  --muted-foreground: var(--home-muted);
+  --border: var(--home-line);
+  --input: var(--home-field-edge);
 }
 
+.dark .portal-home--signin {
+  --card: #10253e;
+}
+
+/* The portal's colour, --pf-fill (PublicFrame sets it on .pf-frame): CIT-U's maroon on the
+   School portal, Ledger Navy on the DOST console. The team asked to keep the school's red
+   when these screens took the homepage's look (7 December 2026). It fills the main buttons
+   and the chosen portal tab with white text in both themes, and marks focused fields. In dark mode the marks use a
+   pale tint of it, as the colour itself is too dark to read on the dark card. */
+.portal-home--signin .pf-frame {
+  --primary: var(--pf-fill);
+  --primary-foreground: #fff;
+  --primary-text: var(--pf-fill);
+}
+
+.dark .portal-home--signin .pf-frame {
+  --primary-text: color-mix(in oklch, var(--pf-fill) 30%, #fff);
+}
+
+/* With no colour behind it, the header on these screens is drawn in the homepage's ink on
+   its pale page, not in the white it uses over the hero: the words, the theme switch as a
+   pale chip, the mark's white tile with a hairline edge, and a focus ring that shows on
+   the pale page. */
+.portal-home--signin .portal-home__header,
+.portal-home--signin .portal-home__back {
+  color: var(--home-ink);
+}
+
+.portal-home--signin .portal-home__brand-tile {
+  box-shadow: inset 0 0 0 1px var(--home-line);
+}
+
+.portal-home--signin .portal-home__theme,
+.portal-home--signin .portal-home__theme:hover {
+  border-color: var(--home-line);
+  background: var(--home-chip);
+  color: var(--home-ink);
+}
+
+.portal-home--signin .portal-home__theme:hover {
+  background: var(--home-chip-hover);
+}
+
+.portal-home--signin .portal-home__header :is(a, button):focus-visible {
+  outline-color: var(--home-focus);
+}
+
+/* The sign-in screens' header scrolls with the page: the homepage's sticky header darkens
+   to navy as the page moves under it (home-header, further down), which would hide this
+   header's ink words, and these screens are short. */
 .portal-home--signin .portal-home__header {
+  position: static;
   grid-template-columns: 1fr auto;
   grid-template-areas: 'brand controls';
+  animation: none;
 }
 
 .portal-home__signin {
@@ -602,7 +725,8 @@
    motion is now quiet, plays as each part scrolls into view, and otherwise only answers
    the visitor:
    - There are no turning rings, drifting glow, falling light, shimmer, sweep, pulse or
-     spinning border, and nothing on the page is a gradient (6 December 2026). The one
+     spinning border, and nothing on the page is a gradient (6 December 2026), except the
+     lettering of two emphasised phrases asked for on 7 December (.portal-home__emph). The one
      thing that repeats is the hero's photos (asked for the same day), each fading in over
      the last every six seconds under a flat blue glass; see Hero photos, further down.
    - Each time a block scrolls into view, it fades in and rises a little, after
@@ -759,7 +883,7 @@
   h3 {
   margin-bottom: 0.3rem;
   font-size: 1.05rem;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.015em;
 }
 
@@ -1020,13 +1144,15 @@
 
 .portal-home__stats dt {
   color: var(--home-muted);
-  font-size: 0.8125rem;
+  font-family: var(--home-font-heading);
+  font-size: 0.9375rem;
+  font-weight: 300;
 }
 
 .portal-home__count {
   counter-reset: home-n var(--home-n);
   font-size: clamp(1.75rem, 3.2vw, 2.5rem);
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1.05;
@@ -1177,7 +1303,7 @@
   padding-top: 0.5rem;
   color: var(--home-accent);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .portal-home__person-try svg {
