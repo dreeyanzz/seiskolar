@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell.tsx'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
+  HomepageScreen,
   SignInScreen,
   SignedOutScreen,
   NoAccessScreen,
@@ -13,9 +14,7 @@ import {
 
 // Each role's screens are a separate file in the build, downloaded only when someone opens
 // one of them. A scholar's phone never fetches the Regional Office, Central Office,
-// coordinator or administrator screens (SRS §2.3: scholars on mobile data). Sign-in,
-// "Account not ready" and "Nothing to show" stay in the main bundle, since everyone
-// sees one of them first.
+// coordinator or administrator screens (SRS §2.3: scholars on mobile data).
 const LOAD = {
   scholar: () => import('./screens/ScholarScreens.tsx'),
   coordinator: () => import('./screens/CoordinatorScreens.tsx'),
@@ -161,7 +160,9 @@ function RouterView() {
 
   let content = null
 
-  if (screenId === 'sign-in') {
+  if (screenId === 'home') {
+    content = <HomepageScreen />
+  } else if (screenId === 'sign-in') {
     content = <SignInScreen />
   } else if (screenId === 'signed-out' && !activeRole) {
     content = <SignedOutScreen />

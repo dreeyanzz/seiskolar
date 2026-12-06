@@ -268,6 +268,47 @@
   animation: pf-fade 400ms ease-out both;
 }
 
+/* Moving text. A heading's words (RiseWords in PublicScreens.tsx) rise into place one
+   after another, each from behind its own lower edge (overflow: clip on .pf-word, with a
+   small clip margin so the tops of capitals are never shaved off), and the line under a
+   heading (.pf-lead) fades up after them. --pf-text-delay says when the first word starts:
+   after the card's own entrance by default, later inside the panel and the forms, whose
+   layers fade in first. --i is the word's place in the heading. */
+@keyframes pf-word {
+  from {
+    translate: 0 115%;
+  }
+}
+@keyframes pf-lead {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.pf-word {
+  display: inline-block;
+  overflow: clip;
+  overflow-clip-margin: 0.06em;
+  vertical-align: top;
+}
+.pf-word > span {
+  display: inline-block;
+  animation: pf-word 750ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--pf-text-delay, 260ms) + var(--i, 0) * 75ms);
+}
+.pf-lead {
+  animation: pf-lead 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--pf-text-delay, 260ms) + 260ms);
+}
+.pf-invite {
+  --pf-text-delay: 400ms;
+}
+/* A layer or form that is not in use holds its text still, so the animation starts over
+   the moment it turns active: a CSS animation restarts when its name comes back. */
+:is(.pf-invite, .pf-form)[data-active='false'] :is(.pf-word > span, .pf-lead) {
+  animation: none;
+}
+
 /* The colour panel on a desktop: it covers the half of the sign-in card whose form is not
    in use, and slides across to the other half on a switch. The same slow-fast-slow curve
    as the colour change, so both land together. */
@@ -309,6 +350,7 @@
 }
 @media (width >= 48rem) {
   .pf-form {
+    --pf-text-delay: 380ms;
     transition: opacity 300ms ease-in;
   }
   .pf-form[data-active='false'] {
@@ -342,6 +384,10 @@
   }
   .pf-invite {
     translate: none !important;
+  }
+  .pf-word > span,
+  .pf-lead {
+    animation-name: pf-fade;
   }
 }
 

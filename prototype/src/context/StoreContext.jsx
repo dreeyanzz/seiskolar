@@ -37,7 +37,7 @@ function getContrastText(hex) {
 
 function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '')
-  if (!raw) return { screen: 'sign-in', params: {} }
+  if (!raw) return { screen: 'home', params: {} }
   const [path, query] = raw.split('?')
   const params = {}
   if (query) {

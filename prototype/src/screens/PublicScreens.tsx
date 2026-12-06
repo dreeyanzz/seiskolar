@@ -1,11 +1,16 @@
-// The screens a person sees before and after they are signed in: Sign in, You're signed
-// out, Your account isn't ready yet, and Nothing to show (which sits inside the app shell).
+// The screens a person sees before and after they are signed in: the homepage, Sign in,
+// You're signed out, Your account isn't ready yet, and Nothing to show (which sits inside
+// the app shell).
 //
-// The first three share PublicFrame, styled after DOST-SEI's science-scholarships.ph (a
-// floating pill header, angled tabs, condensed uppercase headings, colour bands) in the
-// project's own colours: the school's colour on the School portal (CIT-U's maroon), Ledger
-// Navy on the DOST console, each with the darker shade 04-high-fidelity/_style.css calls
-// --brand-strong.
+// The homepage (HomepageScreen and PublicLayout, near the end of this file, with
+// portal-home.css) is the blue landing page from #17, kept as it was.
+//
+// Sign in, signed out and account-not-ready share PublicFrame, styled after DOST-SEI's
+// science-scholarships.ph (a floating pill header, angled tabs, condensed uppercase
+// headings, colour bands) in the project's own colours: the school's colour on the School
+// portal (CIT-U's maroon), Ledger Navy on the DOST console, each with the darker shade
+// 04-high-fidelity/_style.css calls --brand-strong. Their header links back to the
+// homepage.
 //
 // Their motion follows a sliding sign-in panel the team chose as a reference: on a desktop
 // the colour panel slides across the sign-in card to switch portal, while its words and
@@ -15,9 +20,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Banknote,
+  FileCheck,
   GraduationCap,
   LogOut,
   Moon,
@@ -26,6 +34,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
+import dostLogo from '../assets/dost-logo.png'
 import { SCHOOL_PRIMARY_FALLBACK, SEISKOLAR_NAVY } from '../lib/brand.ts'
 import { darken, isHexColour, readableBrandText } from '../lib/contrast.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -40,6 +49,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import './portal-home.css'
 
 type Portal = 'school' | 'console'
 const PORTALS: Portal[] = ['school', 'console']
@@ -115,10 +125,22 @@ function PublicFrame({
               {portal === 'console' ? 'SEIskolar' : citu.name}
             </p>
           </div>
+          {/* Back to the blue homepage (#/home, HomepageScreen). The words show from the
+              small breakpoint up; on phones the arrow alone, named by aria-label. */}
+          <Button
+            asChild
+            variant="ghost"
+            className="h-11 min-w-11 shrink-0 gap-1.5 rounded-full px-3 text-sm font-medium text-white hover:bg-white/15 hover:text-white focus-visible:border-white focus-visible:ring-white/60"
+          >
+            <a href="#/home" aria-label="Back to homepage">
+              <ArrowLeft className="size-4" />
+              <span className="hidden sm:inline">Homepage</span>
+            </a>
+          </Button>
           <Button
             variant="ghost"
             size="icon-lg"
-            className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white focus-visible:border-white focus-visible:ring-white/60"
+            className="-ml-2 size-11 shrink-0 rounded-full text-white hover:bg-white/15 hover:text-white focus-visible:border-white focus-visible:ring-white/60"
             aria-label={`Switch to ${nextTheme} mode`}
             onClick={toggleTheme}
           >
@@ -157,6 +179,29 @@ function BandGlow() {
   )
 }
 
+// A heading's words, each rising into place from behind its own lower edge, one after
+// another (pf-word in index.css). The animation replays whenever the heading comes into
+// view: on first load, when it is remounted, and when its panel or form turns active.
+// Screen readers get the heading once, whole, from the hidden copy; the split words are
+// hidden from them.
+function RiseWords({ text }: { text: string }) {
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {text.split(' ').map((word, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && ' '}
+            <span className="pf-word">
+              <span style={{ '--i': i } as React.CSSProperties}>{word}</span>
+            </span>
+          </React.Fragment>
+        ))}
+      </span>
+    </>
+  )
+}
+
 // A colour band's contents: the screen's condensed uppercase heading and one line. No icon
 // tile beside the heading: the team found a frosted icon square there generic, and the
 // heading carries the band on its own.
@@ -164,9 +209,9 @@ function BandHeading({ title, lead }: { title: string; lead: React.ReactNode }) 
   return (
     <div className="relative px-6 pt-5 pb-4">
       <h1 className="font-display text-[2.75rem] leading-[0.95] font-semibold tracking-[0.01em] uppercase">
-        {title}
+        <RiseWords text={title} />
       </h1>
-      <p className="mt-2 text-sm text-white/85">{lead}</p>
+      <p className="pf-lead mt-2 text-sm text-white/85">{lead}</p>
     </div>
   )
 }
@@ -304,9 +349,9 @@ function SignInForm({ portal }: { portal: Portal }) {
       {/* On a desktop the heading sits on the form's half; on phones the band carries it. */}
       <div className="hidden px-8 pt-8 md:block">
         <h1 className="font-display text-5xl leading-[0.95] font-semibold tracking-[0.01em] text-primary-text uppercase">
-          Sign in
+          <RiseWords text="Sign in" />
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">{copy.lead}</p>
+        <p className="pf-lead mt-2 text-sm text-muted-foreground">{copy.lead}</p>
       </div>
 
       <form
@@ -449,7 +494,8 @@ export function SignInScreen() {
         >
           <BandGlow />
           <div className="md:hidden">
-            <BandHeading title="Sign in" lead={COPY[portal].lead} />
+            {/* Keyed by portal, so a tab switch replays the heading and its line. */}
+            <BandHeading key={portal} title="Sign in" lead={COPY[portal].lead} />
           </div>
           <div className="relative hidden h-full md:grid">
             {PORTALS.map((p) => {
@@ -470,9 +516,9 @@ export function SignInScreen() {
                     />
                   </span>
                   <h2 className="font-display text-4xl leading-[0.95] font-semibold tracking-[0.01em] uppercase">
-                    {COPY[p].otherTitle}
+                    <RiseWords text={COPY[p].otherTitle} />
                   </h2>
-                  <p className="max-w-[18rem] text-sm text-white/85">
+                  <p className="pf-lead max-w-[18rem] text-sm text-white/85">
                     {COPY[p].otherText}
                   </p>
                   <Button
@@ -575,6 +621,301 @@ export function NoAccessScreen() {
   )
 }
 
+// Geometric stand-in emblems for the prototype network listing.
+function DostNetworkLogo({ variant }: { variant: 'sei' | 'region' | 'school' }) {
+  if (variant === 'sei') {
+    return (
+      <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
+        <circle cx="9" cy="9" r="3.6" fill="currentColor" opacity="0.9" />
+        <circle cx="19" cy="9" r="3.6" fill="currentColor" opacity="0.6" />
+        <circle cx="9" cy="19" r="3.6" fill="currentColor" opacity="0.6" />
+        <circle cx="19" cy="19" r="3.6" fill="currentColor" opacity="0.9" />
+        <rect
+          x="12"
+          y="12"
+          width="4"
+          height="4"
+          rx="1"
+          fill="currentColor"
+          opacity="0.95"
+        />
+      </svg>
+    )
+  }
+  if (variant === 'region') {
+    return (
+      <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
+        <rect
+          x="4"
+          y="4"
+          width="20"
+          height="20"
+          rx="6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          opacity="0.7"
+        />
+        <circle cx="11" cy="11" r="2.2" fill="currentColor" opacity="0.85" />
+        <circle cx="17" cy="11" r="2.2" fill="currentColor" opacity="0.45" />
+        <circle cx="11" cy="17" r="2.2" fill="currentColor" opacity="0.45" />
+        <circle cx="17" cy="17" r="2.2" fill="currentColor" opacity="0.85" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
+      <path
+        d="M14 4 24 7.5v7.2c0 5.6-4.2 9.4-10 11.3-5.8-1.9-10-5.7-10-11.3V7.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        opacity="0.75"
+      />
+      <path
+        d="M14 9v10M9.5 14h9"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        opacity="0.75"
+      />
+    </svg>
+  )
+}
+
+const DOST_MARKS = [
+  { id: 'sei', label: 'DOST-SEI', sub: 'Central Office', variant: 'sei' as const },
+  { id: 'vii', label: 'DOST-VII', sub: 'Central Visayas', variant: 'region' as const },
+  { id: 'vi', label: 'DOST-VI', sub: 'Western Visayas', variant: 'region' as const },
+  { id: 'x', label: 'DOST-X', sub: 'Northern Mindanao', variant: 'region' as const },
+  { id: 'ncr', label: 'DOST-NCR', sub: 'Bicutan', variant: 'region' as const },
+  { id: 'hei', label: 'CIT-U & HEIs', sub: 'School Portals', variant: 'school' as const },
+]
+
+const WORKFLOW = [
+  {
+    icon: FileCheck,
+    title: 'Submit and follow a Periodic Report',
+    detail:
+      'Submit your registration and certified grades each term. See what the DOST Regional Office verifies or returns for correction.',
+  },
+  {
+    icon: Banknote,
+    title: 'Track your stipend release',
+    detail:
+      'Follow the recorded steps from clearance and the regional release batch through DOST Central Office approval and release.',
+  },
+  {
+    icon: GraduationCap,
+    title: 'Check your tuition status',
+    detail:
+      'See when DOST sends tuition to your school and when your School Coordinator credits it.',
+  },
+] as const
+
+const HOME_SECTIONS = [
+  { id: 'ledger-overview', label: 'Overview' },
+  { id: 'workflow-steps', label: 'Workflow' },
+  { id: 'dost-network', label: 'Regions & Schools' },
+] as const
+
+function focusHomeSection(id: string) {
+  const section = document.getElementById(id)
+  section?.focus({ preventScroll: true })
+  section?.scrollIntoView()
+}
+
+function HomeSectionLink({
+  section,
+  ...props
+}: Omit<React.ComponentProps<'a'>, 'href' | 'onClick'> & { section: string }) {
+  return (
+    <a
+      {...props}
+      href={`#/home?section=${section}`}
+      onClick={(event) => {
+        if (
+          event.currentTarget.href === window.location.href &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          !event.altKey
+        ) {
+          event.preventDefault()
+          focusHomeSection(section)
+        }
+      }}
+    />
+  )
+}
+
+function PublicLayout({
+  isHome = false,
+  children,
+}: {
+  isHome?: boolean
+  children: React.ReactNode
+}) {
+  const { theme, toggleTheme } = useStore()
+
+  return (
+    <div className={isHome ? 'portal-home' : 'portal-home portal-home--signin'}>
+      <div className="portal-home__frame">
+        <div className="portal-home__sky" aria-hidden="true" />
+
+        <header className="portal-home__header">
+          <a className="portal-home__brand" href="#/home" aria-label="SEIskolar homepage">
+            <span className="portal-home__brand-tile">
+              <span className="portal-home__brand-crop">
+                <img src={dostLogo} alt="" width="447" height="447" />
+              </span>
+            </span>
+            <span>SEIskolar</span>
+          </a>
+
+          {isHome && (
+            <nav aria-label="Homepage sections" className="portal-home__nav">
+              {HOME_SECTIONS.map(({ id, label }) => (
+                <HomeSectionLink key={id} section={id}>
+                  {label}
+                </HomeSectionLink>
+              ))}
+            </nav>
+          )}
+
+          <div className="portal-home__controls">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Toggle theme"
+              aria-pressed={theme === 'dark'}
+              onClick={toggleTheme}
+              className="portal-home__theme"
+            >
+              {theme === 'dark' ? (
+                <Sun className="size-4" />
+              ) : (
+                <Moon className="size-4" />
+              )}
+            </Button>
+            {isHome ? (
+              <a className="portal-home__entry" href="#/sign-in">
+                Sign in <ArrowRight aria-hidden="true" />
+              </a>
+            ) : (
+              <a
+                className="portal-home__back"
+                href="#/home"
+                aria-label="Back to homepage"
+              >
+                <ArrowLeft aria-hidden="true" />
+                <span>Back to homepage</span>
+              </a>
+            )}
+          </div>
+        </header>
+
+        <main>{children}</main>
+
+        <footer className="portal-home__footer">
+          <span>SEIskolar · Team Asph · Cebu Institute of Technology – University</span>
+          <span>Prototype data is stored in this browser.</span>
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+export function HomepageScreen() {
+  const { data, route } = useStore()
+  const section = HOME_SECTIONS.find(({ id }) => id === route.params.section)
+  const totalScholars = data.schools.reduce((sum, s) => sum + (s.scholarsCount || 0), 0)
+  const activeSchools = data.schools.filter((s) => s.scholarsCount > 0).length
+
+  useEffect(() => {
+    if (section) focusHomeSection(section.id)
+    else window.scrollTo(0, 0)
+  }, [section])
+
+  return (
+    <PublicLayout isHome>
+      <section
+        id="ledger-overview"
+        className="portal-home__hero"
+        aria-labelledby="portal-home-title"
+        tabIndex={-1}
+      >
+        <h1 id="portal-home-title">
+          Your <span className="whitespace-nowrap">DOST-SEI</span> scholarship,{' '}
+          <em>in view.</em>
+        </h1>
+        <p className="portal-home__intro">
+          Submit your Periodic Report, follow its review, and track your stipend release
+          and tuition status in one place.
+        </p>
+        <HomeSectionLink section="workflow-steps" className="portal-home__learn">
+          See how it works <ArrowDown aria-hidden="true" />
+        </HomeSectionLink>
+      </section>
+
+      <section
+        id="workflow-steps"
+        aria-labelledby="workflow-title"
+        tabIndex={-1}
+        className="portal-home__workflow"
+      >
+        <div className="portal-home__workflow-intro">
+          <h2 id="workflow-title">
+            From filing to <em>scholarship benefits.</em>
+          </h2>
+          <p>
+            See what happens at each step of the term, from the requirements you submit to
+            the benefits you can track.
+          </p>
+        </div>
+        <ul className="portal-home__workflow-list">
+          {WORKFLOW.map(({ icon: Icon, title, detail }) => (
+            <li key={title}>
+              <span className="portal-home__workflow-icon">
+                <Icon aria-hidden="true" />
+              </span>
+              <div>
+                <h3>{title}</h3>
+                <p>{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section
+        id="dost-network"
+        aria-labelledby="network-title"
+        tabIndex={-1}
+        className="portal-home__network"
+      >
+        <div className="portal-home__network-heading">
+          <h2 id="network-title">Regions and schools</h2>
+          <p>
+            The prototype includes {totalScholars.toLocaleString('en-PH')} demo scholars
+            across {activeSchools} partner schools.
+          </p>
+        </div>
+        <ul>
+          {DOST_MARKS.map((mark) => (
+            <li key={mark.id}>
+              <DostNetworkLogo variant={mark.variant} />
+              <div>
+                <p>{mark.label}</p>
+                <span>{mark.sub}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </PublicLayout>
+  )
+}
+
 export function NothingFoundScreen() {
   const { activeRole, navigate } = useStore()
   return (
@@ -584,7 +925,9 @@ export function NothingFoundScreen() {
           <div className="flex size-10 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
             <ShieldAlert className="size-5" />
           </div>
-          <CardTitle>Nothing to show here</CardTitle>
+          <CardTitle>
+            <h1>Nothing to show here</h1>
+          </CardTitle>
           <CardDescription>
             There is no record at this address that your account can see. If someone sent
             you the link, it may be for someone else's record.

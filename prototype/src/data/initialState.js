@@ -92,6 +92,7 @@ export const RETURN_REASONS = [
 ]
 
 export const ALL_SCREENS = [
+  { id: 'home', label: 'Home', role: 'public' },
   { id: 'sign-in', label: 'Sign in', role: 'public' },
   { id: 'no-access', label: 'Account not ready', role: 'public' },
   { id: 'signed-out', label: 'Signed out', role: 'public' },

@@ -41,7 +41,7 @@ export function CommandPalette({ open, onOpenChange }) {
     if (s.role === 'public') {
       if (s.id === 'no-access') signInAsRole('unassigned')
       else if (s.id === 'signed-out') signOut()
-      else navigate('sign-in')
+      else navigate(s.id)
     } else if (s.role === 'any') {
       navigate(s.id)
     } else {
@@ -93,7 +93,7 @@ export function CommandPalette({ open, onOpenChange }) {
 
           <CommandSeparator />
 
-          <CommandGroup heading="Jump to Screen (29)">
+          <CommandGroup heading={`Jump to Screen (${ALL_SCREENS.length})`}>
             {ALL_SCREENS.map((s) => (
               <CommandItem
                 key={s.id}
