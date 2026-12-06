@@ -12,12 +12,11 @@
    science-scholarships.ph. One weight, Latin only, so it costs one small file. */
 @import '@fontsource/barlow-condensed/latin-600.css';
 /* The homepage's type, after DOST-SEI's own site, sei.dost.gov.ph (read 6 December 2026):
-   Montserrat for headings and figures, Hanken Grotesk for text, and Raleway for the coloured
-   second line of a heading. portal-home.css uses them on the homepage only; the variable
-   files carry every weight in one file per script. */
+   Montserrat for headings and figures, and Hanken Grotesk for text. portal-home.css uses
+   them on the homepage only; the variable files carry every weight in one file per
+   script. */
 @import '@fontsource-variable/montserrat/wght.css';
 @import '@fontsource-variable/hanken-grotesk/wght.css';
-@import '@fontsource-variable/raleway/wght.css';
 
 @custom-variant dark (&:is(.dark *));
 

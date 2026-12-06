@@ -37,25 +37,18 @@
 
 /* Type after DOST-SEI's own site, sei.dost.gov.ph (read 6 December 2026, when the team
    leader asked for a calmer homepage in DOST's own manner): Montserrat Bold for headings,
-   the stat figures and the brand, Hanken Grotesk for all other text, and Raleway, upright,
-   for the coloured second line of a heading, as sei sets "TODAY" and "MORE" beside its
-   Montserrat headings. The faces are imported in index.css. Only the homepage uses them:
-   the sign-in screens keep Barlow Condensed after science-scholarships.ph, and the portals
-   keep Geist from 04-high-fidelity. */
+   the stat figures and the brand, and Hanken Grotesk for all other text. (Raleway set a
+   coloured second line under each heading until the team asked for plain, one-colour
+   headings, 6 December 2026.) The faces are imported in index.css. Only the homepage uses
+   them: the sign-in screens keep Barlow Condensed after science-scholarships.ph, and the
+   portals keep Geist from 04-high-fidelity. */
 .portal-home {
   --home-font-text: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
   --home-font-heading: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
-  --home-font-accent: 'Raleway Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 .portal-home :is(h1, h2, h3, .portal-home__brand, .portal-home__count) {
   font-family: var(--home-font-heading);
-}
-
-.portal-home :is(h1, h2) em {
-  font-family: var(--home-font-accent);
-  font-style: normal;
-  letter-spacing: -0.01em;
 }
 
 .dark .portal-home {
@@ -234,21 +227,20 @@
   letter-spacing: -0.03em;
 }
 
+/* A plain sentence, not a slogan, so it is set a step smaller than the old two-word
+   headline and balanced over its lines. */
 .portal-home__hero h1 {
-  font-size: clamp(2.05rem, 5.05vw, 4.65rem);
-  line-height: 1;
-}
-
-.portal-home__hero h1 em,
-.portal-home__workflow h2 em {
-  display: block;
-  font-weight: 500;
+  max-width: 19ch;
+  margin-inline: auto;
+  font-size: clamp(2rem, 4.4vw, 4rem);
+  line-height: 1.05;
+  text-wrap: balance;
 }
 
 .portal-home__intro {
-  max-width: 29rem;
-  margin: 1.1rem auto 0;
-  color: #f0f7ff;
+  max-width: 38rem;
+  margin: 1.25rem auto 0;
+  color: #fff;
   font-size: clamp(0.9rem, 1.35vw, 1.0625rem);
   line-height: 1.55;
   text-wrap: pretty;
@@ -292,10 +284,6 @@
   max-width: 13ch;
   font-size: clamp(2.1rem, 4.15vw, 3.7rem);
   line-height: 1.035;
-}
-
-.portal-home__workflow h2 em {
-  color: var(--home-accent);
 }
 
 .portal-home :is(.portal-home__workflow p, .portal-home__network-heading p) {
@@ -586,9 +574,7 @@
   }
 
   .portal-home__hero h1 {
-    max-width: 16ch;
-    margin-inline: auto;
-    font-size: clamp(2.15rem, 8.6vw, 3.3rem);
+    font-size: clamp(1.9rem, 7.6vw, 2.9rem);
   }
 
   .portal-home__intro {
@@ -620,7 +606,7 @@
      thing that repeats is the hero's photos (asked for the same day), each fading in over
      the last every six seconds under a flat blue glass; see Hero photos, further down.
    - Each time a block scrolls into view, it fades in and rises a little, after
-     sei's own reveal; a heading's coloured line follows it a beat later; lines draw;
+     sei's own reveal; lines draw;
      the statuses light one by one, each label showing as its dot lights; the "before"
      lines are struck through; figures count up.
    - The team then asked for more motion that is still not flashy (6 December 2026), so
@@ -632,9 +618,11 @@
      and a header that stays at the top and darkens so its links stay readable.
    - So the page is never still for long (the team found it static, 6 December 2026),
      without anything flashy: each hero photo slowly zooms out while it shows, the photo
-     at the foot of the page settles from a slight zoom as it scrolls past, and the
-     outlined "SEI" drifts a little against its heading as the page scrolls. See Depth,
-     further down. None of it runs with reduced motion.
+     at the foot of the page settles from a slight zoom as it scrolls past. See Depth,
+     further down. None of it runs with reduced motion. (An outlined "SEI" that sat and
+     drifted behind the workflow heading was taken out with the homepage's slogans, 6
+     December 2026: once that heading became one plain line, the big letters sat behind
+     its paragraph instead.)
    - Nothing tips towards, glows under or follows the pointer.
    HomepageScreen in PublicScreens.tsx sets data-shown on each [data-reveal] block when it
    comes into view and takes it off once the block has fully left, so every reveal plays
@@ -683,19 +671,6 @@
   translate: 0 0.75rem;
 }
 
-/* A heading's coloured second line follows it a beat later. */
-.portal-home :is(h1, h2)[data-reveal] em {
-  transition:
-    opacity 0.7s ease,
-    translate 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
-  transition-delay: calc(var(--d, 0) * 120ms + 220ms);
-}
-
-.portal-home :is(h1, h2)[data-reveal]:not([data-shown]) em {
-  opacity: 0;
-  translate: 0 0.5rem;
-}
-
 /* An arrow leans towards where its link goes: the header's "Sign in" to the right, the
    hero's "See how it works" down to the workflow. */
 .portal-home :is(.portal-home__entry, .portal-home__learn) svg {
@@ -711,28 +686,6 @@
 }
 
 /* ---- Workflow ---- */
-
-/* The outlined "SEI" behind the workflow heading. The empty alternative text keeps
-   screen readers from reading it. */
-.portal-home__workflow-intro {
-  position: relative;
-}
-
-.portal-home__workflow-intro::before {
-  position: absolute;
-  font-family: var(--home-font-heading);
-  z-index: -1;
-  top: -0.2em;
-  left: -0.06em;
-  content: 'SEI' / '';
-  color: transparent;
-  font-size: clamp(7rem, 15vw, 12.5rem);
-  font-weight: 800;
-  letter-spacing: -0.06em;
-  line-height: 1;
-  -webkit-text-stroke: 1.5px var(--home-line);
-  pointer-events: none;
-}
 
 /* Each step's top line draws from left to right, led by the accent. */
 .portal-home__workflow-list li {
@@ -792,11 +745,6 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.04;
-}
-
-.portal-home__section-head h2 em {
-  display: block;
-  font-weight: 500;
 }
 
 .portal-home :is(.portal-home__section-head p, .portal-home__status-notes p) {
@@ -1266,8 +1214,7 @@
    little and tinted with a deeper shade of the hero's blue (--home-sky mixed with 35% navy)
    at 68%. The team asked for a darker but lighter-handed tint than the first one (flat
    --home-sky at 80%), then lighter again: 68% is the lightest that still keeps the white
-   text at 4.5:1 or better (4.7:1) over a pure white pixel, and the closing heading's
-   light blue at 3.5:1, the floor for large text being 3:1. The blur is 3px, down from 6px
+   text at 4.5:1 or better (4.7:1) over a pure white pixel. The blur is 3px, down from 6px
    because the team asked for sharper photos. The supplied photos are small (350 to 576
    pixels wide), and the light blur still softens their grain across a wide window. A
    new photo fades in over the last one in 1.2 seconds, and the old one stays fully shown
@@ -1349,21 +1296,13 @@
   text-wrap: balance;
 }
 
-/* A light blue, where sei colours its closing word; large text, so 3:1 is enough, and it
-   keeps 3.5:1 over the lightest part of the photo. */
-.portal-home__closing h2 em {
-  display: block;
-  color: #bfe0ff;
-  font-weight: 500;
-}
-
-.portal-home__closing-words {
-  margin-top: 1.25rem;
-  color: #e3efff;
-  font-size: 0.8125rem;
-  font-weight: 550;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+.portal-home__closing-note {
+  max-width: 34rem;
+  margin: 1.1rem auto 0;
+  color: #fff;
+  font-size: clamp(0.9375rem, 1.35vw, 1.0625rem);
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 
 .portal-home__closing .portal-home__entry {
@@ -1485,28 +1424,6 @@
 
       to {
         scale: 1;
-      }
-    }
-
-    /* The outlined "SEI" behind the workflow heading drifts up a little against it as
-       the section scrolls past, for a sense of depth. It follows its section's place in
-       the window (a named view timeline), since a pseudo-element cannot be watched. */
-    .portal-home__workflow-intro {
-      view-timeline-name: --home-workflow;
-    }
-
-    .portal-home__workflow-intro::before {
-      animation: home-sei-drift linear both;
-      animation-timeline: --home-workflow;
-    }
-
-    @keyframes home-sei-drift {
-      from {
-        translate: 0 2.5rem;
-      }
-
-      to {
-        translate: 0 -2.5rem;
       }
     }
   }
@@ -1636,8 +1553,7 @@ html.home-scrollbar::-webkit-scrollbar {
 /* ---- Reduced motion ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  .portal-home [data-reveal]:not([data-shown]),
-  .portal-home :is(h1, h2)[data-reveal]:not([data-shown]) em {
+  .portal-home [data-reveal]:not([data-shown]) {
     translate: none;
   }
 

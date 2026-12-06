@@ -701,35 +701,40 @@ const DOST_MARKS = [
   { id: 'vi', label: 'DOST-VI', sub: 'Western Visayas', variant: 'region' as const },
   { id: 'x', label: 'DOST-X', sub: 'Northern Mindanao', variant: 'region' as const },
   { id: 'ncr', label: 'DOST-NCR', sub: 'Bicutan', variant: 'region' as const },
-  { id: 'hei', label: 'CIT-U & HEIs', sub: 'School Portals', variant: 'school' as const },
+  {
+    id: 'hei',
+    label: 'CIT-U & HEIs',
+    sub: 'Partner schools',
+    variant: 'school' as const,
+  },
 ]
 
 const WORKFLOW = [
   {
     icon: FileCheck,
-    title: 'Submit and follow a Periodic Report',
+    title: 'Submit your Periodic Report',
     detail:
-      'Submit your registration and certified grades each term. See what the DOST Regional Office verifies or returns for correction.',
+      'Upload your registration form and certified grades for the term. The DOST Regional Office reviews each document and either verifies it or returns it for correction.',
   },
   {
     icon: Banknote,
-    title: 'Track your stipend release',
+    title: 'Follow your stipend release',
     detail:
-      'Follow the recorded steps from clearance and the regional release batch through DOST Central Office approval and release.',
+      'Track your release batch from the Regional Office through DOST Central Office approval to the release of your stipend.',
   },
   {
     icon: GraduationCap,
-    title: 'Check your tuition status',
+    title: 'Check your tuition payments',
     detail:
-      'See when DOST sends tuition to your school and when your School Coordinator credits it.',
+      'See when DOST sends your tuition to your school and when your School Coordinator credits the payment.',
   },
 ] as const
 
 const HOME_SECTIONS = [
   { id: 'ledger-overview', label: 'Overview' },
-  { id: 'workflow-steps', label: 'Workflow' },
+  { id: 'workflow-steps', label: 'How it works' },
   { id: 'who-uses', label: 'Roles' },
-  { id: 'dost-network', label: 'Regions & Schools' },
+  { id: 'dost-network', label: 'Offices & schools' },
 ] as const
 
 // Glides to a section (jumps, with reduced motion) and moves focus there, so a screen
@@ -940,10 +945,11 @@ function HomeScrollbar() {
 
 // The foot of the homepage, after sei.dost.gov.ph's: a closing line over a photo under the
 // same blue glass as the hero, then a dark panel whose top rises in one wide curve over the
-// photo, with the page's links. The closing line bookends the hero's "in view." and the
-// four words are the loading screen's. It keeps what the old one-line footer said (who
-// made the prototype, and that its data stays in this browser) and says plainly that this
-// is not DOST-SEI's own website, since the homepage now looks so much like it.
+// photo, with the page's links. The closing banner says where to sign in, plainly (the team
+// found the earlier slogan and four-word tagline read as machine-written, 6 December 2026).
+// The footer keeps what the old one-line footer said (who made the prototype, and that its
+// data stays in this browser) and says plainly that this is not an official DOST-SEI
+// website, since the homepage now looks so much like one.
 function HomeFooter() {
   return (
     <footer className="portal-home__footer">
@@ -951,15 +957,14 @@ function HomeFooter() {
         <div className="portal-home__closing-photo" aria-hidden="true">
           <img src={photoLaptops} alt="" decoding="async" loading="lazy" />
         </div>
-        <h2 data-reveal="">
-          Every term, every filing, <em>in view.</em>
-        </h2>
+        <h2 data-reveal="">Sign in to SEIskolar</h2>
         <p
-          className="portal-home__closing-words"
+          className="portal-home__closing-note"
           data-reveal=""
           style={{ '--d': 2 } as React.CSSProperties}
         >
-          File · Check · Release · Settle
+          Use your SEIskolar account, or choose one of the demo accounts on the sign-in
+          page.
         </p>
         <a
           className="portal-home__entry"
@@ -982,13 +987,13 @@ function HomeFooter() {
             <span>SEIskolar</span>
           </p>
           <p>
-            A design prototype of SEIskolar, the filing and benefits system for DOST-SEI
+            SEIskolar is a design prototype of a filing and benefits system for DOST-SEI
             undergraduate scholars, made by Team Asph for the Software Design course at
             Cebu Institute of Technology – University.
           </p>
           <p>
-            It is not DOST-SEI’s own website. Its people and figures are made up, and the
-            demo’s data is stored in this browser.
+            This is not an official DOST-SEI website. All names and figures are fictional,
+            and demo data is saved only in your browser.
           </p>
         </div>
 
@@ -1007,7 +1012,7 @@ function HomeFooter() {
         </nav>
 
         <div>
-          <h2>DOST-SEI online</h2>
+          <h2>Official DOST-SEI sites</h2>
           <ul>
             <li>
               <a href="https://www.sei.dost.gov.ph/" target="_blank" rel="noreferrer">
@@ -1130,8 +1135,9 @@ function PublicLayout({
 // soft, slanted band of light crossing them from left to right. Only what the band
 // passes over shows, brightest at its centre, so the words are never all visible at
 // once. Then the screen fades and the page shows through. Ours keeps the project's own
-// content: the DOST emblem, a line about SEIskolar, and its four workflows (the
-// swimlanes: file a Periodic Report, check a filing, release a batch, settle tuition).
+// content: the DOST emblem, the name SEIskolar, and who it is for. (It first showed a
+// slogan and a four-word tagline, which the team found read as machine-written,
+// 6 December 2026.)
 // sei's loader is near-black in either theme; ours takes the page colour of the theme
 // the visitor is in, light or dark. pf-intro in index.css holds the band and the timing
 // (about 4.7s; a plain 2.6s fade with reduced motion). It plays once per page load, and
@@ -1170,11 +1176,11 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
             className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
           />
         </span>
-        <p className="max-w-[24rem] text-lg leading-snug font-bold text-foreground sm:text-xl">
-          Filing, review and benefits for every DOST-SEI scholar, in one place.
+        <p className="text-xl leading-snug font-bold text-foreground sm:text-2xl">
+          SEIskolar
         </p>
         <p className="text-[0.6875rem] font-medium tracking-[0.22em] text-muted-foreground uppercase">
-          File · Check · Release · Settle
+          For DOST-SEI undergraduate scholars
         </p>
       </div>
     </div>
@@ -1184,6 +1190,10 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
 // The homepage's information beyond #17's workflow and network sections, added at the
 // team's request (6 December 2026) for a homepage with more to read. Every line comes
 // from 01-srs/SRS.md, in words a scholar uses, and none repeats another part of the page.
+// The team then asked (the same day) for all of the homepage's words to read naturally
+// rather than as machine-written: headings now say plainly what each part is about, in
+// one colour, with no slogans, and each section's first paragraph adds a fact instead of
+// restating its heading.
 
 // The five submission states (SRS §3.2–3.3: FR-SCH-004, FR-CHK-002, FR-CHK-004). The
 // first four follow one another; Returned leads back to Submitted when the scholar files
@@ -1192,23 +1202,27 @@ const FILING_STATES = [
   {
     id: 'not_started',
     label: 'Not started',
-    detail: 'Nothing filed yet for this requirement.',
+    detail: 'Nothing has been uploaded for this requirement yet.',
   },
   {
     id: 'submitted',
     label: 'Submitted',
-    detail: 'Your file is in and waits for the DOST Regional Office.',
+    detail: 'Your file has been received and is waiting for review.',
   },
   {
     id: 'under_review',
     label: 'Under review',
-    detail: 'A checker at the Regional Office has claimed it.',
+    detail: 'A Regional Office checker is reviewing your file.',
   },
-  { id: 'verified', label: 'Verified', detail: 'Accepted. Nothing more to do for it.' },
+  {
+    id: 'verified',
+    label: 'Verified',
+    detail: 'Your file has been accepted. No further action is needed.',
+  },
   {
     id: 'returned',
     label: 'Returned',
-    detail: 'Sent back with a reason. Fix it and file it again.',
+    detail: 'Your file was sent back with a reason. Correct it and submit it again.',
   },
 ] as const
 
@@ -1217,21 +1231,21 @@ const FILING_STATES = [
 const HOME_CHANGES = [
   {
     icon: KeyRound,
-    title: 'Signed in, not shared',
-    before: 'Anyone with the folder link could open, change or delete a scholar’s files.',
-    now: 'Every account signs in, and each scholar sees only their own records.',
+    title: 'Access',
+    before: 'Anyone with the folder link could open, edit or delete a scholar’s files.',
+    now: 'Everyone signs in with their own account, and scholars see only their own records.',
   },
   {
     icon: Archive,
-    title: 'Kept by DOST',
-    before: 'Folders belonged to scholars’ personal accounts and went with them.',
-    now: 'Every version and every decision is kept, and none can be edited or deleted.',
+    title: 'Record keeping',
+    before: 'Folders were tied to scholars’ personal accounts and left with them.',
+    now: 'DOST keeps every version and every decision, and none of them can be changed or deleted.',
   },
   {
     icon: Inbox,
-    title: 'One slot per document',
-    before: 'Files had no naming rule, so checkers opened folders one by one.',
-    now: 'Each requirement has its own slot, and checkers work through one queue.',
+    title: 'File organization',
+    before: 'There was no naming rule, so checkers had to open folders one at a time.',
+    now: 'Each requirement has its own upload slot, and checkers work from one queue.',
   },
 ] as const
 
@@ -1246,7 +1260,7 @@ const HOME_ROLES = [
     role: 'scholar',
     portal: 'School portal',
     detail:
-      'Files the Periodic Report each term, types in course grades, and follows each release and tuition payment.',
+      'Submits the Periodic Report each term, enters course grades, and follows stipend and tuition releases.',
   },
   {
     icon: School,
@@ -1254,7 +1268,7 @@ const HOME_ROLES = [
     role: 'coordinator',
     portal: 'School portal',
     detail:
-      'A university employee who sets the school’s portal colours, grading scale and terms, and credits tuition.',
+      'A university staff member who sets up the school’s terms, grading scale and portal colours, and credits tuition payments.',
   },
   {
     icon: Building2,
@@ -1262,7 +1276,7 @@ const HOME_ROLES = [
     role: 'regional',
     portal: 'DOST console',
     detail:
-      'Sets each term’s checklist and deadline, checks filings, and sends release batches and tuition remittances.',
+      'Sets each term’s checklist and deadline, reviews submitted documents, and prepares release batches and tuition remittances.',
   },
   {
     icon: Landmark,
@@ -1270,7 +1284,7 @@ const HOME_ROLES = [
     role: 'central',
     portal: 'DOST console',
     detail:
-      'Approves, returns or releases batches, and manages benefits and the Regional Office’s proposals.',
+      'Approves, returns or releases batches, and manages benefits and proposals from the Regional Offices.',
   },
   {
     icon: Settings,
@@ -1278,27 +1292,31 @@ const HOME_ROLES = [
     role: 'admin',
     portal: 'DOST console',
     detail:
-      'Keeps the reference data and DOST staff accounts, and makes no program decision.',
+      'Maintains reference data and DOST staff accounts. Does not make program decisions.',
   },
 ] as const
 
 // What stays outside SEIskolar (SRS §1.2, Out of Scope; recorded amounts, ADR 0015).
 const HOME_LIMITS = [
   {
-    title: 'It sends no money.',
-    detail: 'It records each step of a release; the bank transfer happens outside it.',
+    title: 'Payments',
+    detail:
+      'It records each step of a release, but the bank transfer itself happens outside SEIskolar.',
   },
   {
-    title: 'It calculates no amounts.',
-    detail: 'You see benefit ceilings and release amounts exactly as DOST recorded them.',
+    title: 'Benefit amounts',
+    detail:
+      'It does not compute amounts. Benefit ceilings and release amounts are shown as DOST recorded them.',
   },
   {
-    title: 'It takes no applications.',
-    detail: 'Applying and the qualifying exam stay on the DOST-SEI e-Application portal.',
+    title: 'Applications',
+    detail:
+      'Applications and the qualifying exam are handled on the DOST-SEI e-Application portal.',
   },
   {
-    title: 'It does not track return service.',
-    detail: 'Work after graduation under the Return Service Obligation is not covered.',
+    title: 'Return service',
+    detail:
+      'Service after graduation under the Return Service Obligation is not tracked.',
   },
 ] as const
 
@@ -1307,7 +1325,7 @@ export function HomepageScreen() {
   const totalScholars = data.schools.reduce((sum, s) => sum + (s.scholarsCount || 0), 0)
   const activeSchools = data.schools.filter((s) => s.scholarsCount > 0).length
   const stats = [
-    { value: totalScholars, label: 'demo scholars' },
+    { value: totalScholars, label: 'scholars in the demo' },
     { value: activeSchools, label: 'partner schools' },
     { value: data.regions.length, label: 'DOST Regional Offices' },
   ]
@@ -1373,13 +1391,12 @@ export function HomepageScreen() {
             tabIndex={-1}
           >
             <h1 id="portal-home-title" data-reveal="">
-              {/* Montserrat is wide, so keep the name from breaking at its hyphen. */}
-              Your <span className="whitespace-nowrap">DOST-SEI</span> scholarship,{' '}
-              <em>in view.</em>
+              Submit and track your scholarship requirements
             </h1>
             <p className="portal-home__intro" data-reveal="" style={delay(3)}>
-              Submit your Periodic Report, follow its review, and track your stipend
-              release and tuition status in one place.
+              SEIskolar is the online filing system for DOST-SEI undergraduate scholars.
+              Upload your Periodic Report each term, see when the DOST Regional Office has
+              reviewed it, and follow the release of your stipend and tuition.
             </p>
             <HomeSectionLink
               section="workflow-steps"
@@ -1400,11 +1417,12 @@ export function HomepageScreen() {
           >
             <div className="portal-home__workflow-intro">
               <h2 id="workflow-title" data-reveal="">
-                From filing to <em>scholarship benefits.</em>
+                How it works
               </h2>
               <p data-reveal="" style={delay(2)}>
-                See what happens at each step of the term, from the requirements you
-                submit to the benefits you can track.
+                Every term follows the same steps. Once all your mandatory documents are
+                verified, you are cleared, and the Regional Office can include you in a
+                release batch.
               </p>
             </div>
             <ul className="portal-home__workflow-list">
@@ -1425,11 +1443,11 @@ export function HomepageScreen() {
           <section aria-labelledby="status-title" className="portal-home__status">
             <div className="portal-home__section-head">
               <h2 id="status-title" data-reveal="">
-                One status for <em>every filing.</em>
+                Document status
               </h2>
               <p data-reveal="" style={delay(2)}>
-                Each document you file shows where it stands. Your term is cleared once
-                every mandatory document is verified.
+                Each requirement you submit has one of five statuses, and it changes as
+                the Regional Office reviews your file.
               </p>
             </div>
             <ol className="portal-home__states" data-reveal="">
@@ -1443,10 +1461,10 @@ export function HomepageScreen() {
             </ol>
             <div className="portal-home__status-notes">
               <div data-reveal="">
-                <h3>If a document is returned</h3>
+                <h3>Reasons for returning a document</h3>
                 <p>
-                  The checker picks one of eight reasons, and “Other” always comes with a
-                  written note.
+                  The checker chooses one of these eight reasons. When the reason is
+                  “Other”, they also write a short explanation.
                 </p>
                 <ul className="portal-home__reasons">
                   {RETURN_REASONS.map((reason) => (
@@ -1457,8 +1475,8 @@ export function HomepageScreen() {
               <div className="portal-home__deadline" data-reveal="" style={delay(1)}>
                 <h3>Missed the deadline?</h3>
                 <p>
-                  Nothing is forfeited — file now, and what you are owed is released with
-                  a later batch.
+                  You can still submit. Nothing is forfeited, and any amount due to you is
+                  released in a later batch.
                 </p>
               </div>
             </div>
@@ -1467,12 +1485,12 @@ export function HomepageScreen() {
           <section aria-labelledby="why-title" className="portal-home__why">
             <div className="portal-home__section-head">
               <h2 id="why-title" data-reveal="">
-                Built to replace <em>shared folders.</em>
+                Replacing the shared folders
               </h2>
               <p data-reveal="" style={delay(2)}>
-                Periodic Reports used to be filed in shared Google Drive folders.
-                SEIskolar keeps the same documents where only the right people can reach
-                them.
+                Periodic Reports used to be submitted through shared Google Drive folders.
+                SEIskolar keeps the same documents, but only the people who need them can
+                open them.
               </p>
             </div>
             <ul className="portal-home__changes">
@@ -1503,11 +1521,11 @@ export function HomepageScreen() {
           >
             <div className="portal-home__section-head">
               <h2 id="roles-title" data-reveal="">
-                Five roles, <em>one record.</em>
+                Who uses SEIskolar
               </h2>
               <p data-reveal="" style={delay(2)}>
-                Each person signs in to the portal for their role and sees only what that
-                role may see.
+                There are five roles. Each person signs in to the portal for their role
+                and sees only the records that role is allowed to see.
               </p>
             </div>
             <ul className="portal-home__people">
@@ -1545,7 +1563,7 @@ export function HomepageScreen() {
           >
             <div className="portal-home__network-heading">
               <h2 id="network-title" data-reveal="">
-                Regions and schools
+                Offices and schools
               </h2>
               {/* The figures count up from zero as they show. A screen reader reads the
                   final figure; the counting digits are drawn by CSS and hidden from it. */}
