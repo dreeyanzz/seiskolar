@@ -60,20 +60,32 @@ export function readableTextOn(background: string): {
   return { color, ratio, passes: ratio >= AA_TEXT_RATIO }
 }
 
-// Mixes a colour with black: t = 0 keeps it, t = 1 is black. The hue stays the school's.
-function darken(hex: string, t: number): string {
+// The dark theme's cards, oklch(0.185 0 0) in index.css: the lightest surface that text
+// sits on in dark mode, so a colour that reads here reads on the darker page too.
+export const DARK_SURFACE = '#171717'
+
+// Mixes a colour toward black (darken) or white (lighten): t = 0 keeps it, t = 1 is black
+// or white. The hue stays the school's.
+function mix(hex: string, t: number, toward: 0 | 255): string {
   const n = parseInt(hex.slice(1), 16)
   const ch = (v: number) =>
-    Math.round(v * (1 - t))
+    Math.round(v + (toward - v) * t)
       .toString(16)
       .padStart(2, '0')
   return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`
 }
 
-// The school's colour as text on the page (links, the timeline's current step): the colour
-// itself when it reaches 4.5:1 on the page, otherwise the lightest darker shade of it that
-// does. A light school colour such as #F2E600 would otherwise leave links at about 1.2:1.
-export function readableBrandText(colour: string): {
+export const darken = (hex: string, t: number) => mix(hex, t, 0)
+
+// The school's colour as text on a surface (links, the timeline's current step): the
+// colour itself when it reaches 4.5:1 there, otherwise the nearest shade of it that does,
+// darker on the light page and lighter on the dark theme's cards. A light school colour
+// such as #F2E600 would otherwise leave links at about 1.2:1 on the page, and CIT-U's
+// maroon would sit at about 1.6:1 in dark mode.
+export function readableBrandText(
+  colour: string,
+  surface: string = PAGE,
+): {
   color: string
   ratio: number
   /** How the chosen colour itself reads on the page. */
@@ -81,25 +93,27 @@ export function readableBrandText(colour: string): {
   /** True when a darker shade stands in for the chosen colour. */
   adjusted: boolean
 } {
+  const darkSurface = luminance(surface) < 0.18
+  const fallback = darkSurface ? WHITE : NEAR_BLACK
   if (!isHexColour(colour)) {
     return {
-      color: NEAR_BLACK,
-      ratio: contrastRatio(NEAR_BLACK, PAGE),
+      color: fallback,
+      ratio: contrastRatio(fallback, surface),
       ownRatio: 0,
       adjusted: true,
     }
   }
-  const ownRatio = contrastRatio(colour, PAGE)
+  const ownRatio = contrastRatio(colour, surface)
   if (ownRatio >= AA_TEXT_RATIO)
     return { color: colour, ratio: ownRatio, ownRatio, adjusted: false }
   for (let step = 1; step <= 20; step++) {
-    const shade = darken(colour, step * 0.05)
-    const ratio = contrastRatio(shade, PAGE)
+    const shade = mix(colour, step * 0.05, darkSurface ? 255 : 0)
+    const ratio = contrastRatio(shade, surface)
     if (ratio >= AA_TEXT_RATIO) return { color: shade, ratio, ownRatio, adjusted: true }
   }
   return {
-    color: NEAR_BLACK,
-    ratio: contrastRatio(NEAR_BLACK, PAGE),
+    color: fallback,
+    ratio: contrastRatio(fallback, surface),
     ownRatio,
     adjusted: true,
   }

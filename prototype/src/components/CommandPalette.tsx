@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/command'
 
 export function CommandPalette({ open, onOpenChange }) {
-  const { activeRole, theme, toggleTheme, signInAsRole, navigate, resetDemo } = useStore()
+  const { activeRole, theme, toggleTheme, signInAsRole, signOut, navigate, resetDemo } =
+    useStore()
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -39,6 +40,7 @@ export function CommandPalette({ open, onOpenChange }) {
   const jumpScreen = (s: (typeof ALL_SCREENS)[number]) => {
     if (s.role === 'public') {
       if (s.id === 'no-access') signInAsRole('unassigned')
+      else if (s.id === 'signed-out') signOut()
       else navigate('sign-in')
     } else if (s.role === 'any') {
       navigate(s.id)

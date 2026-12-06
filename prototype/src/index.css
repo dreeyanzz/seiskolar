@@ -7,6 +7,10 @@
    per-script files with unicode-range, so a browser fetches only the scripts on the page. */
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/jetbrains-mono';
+/* Barlow Condensed SemiBold: only the big uppercase headings of the sign-in, signed-out and
+   account-not-ready screens (font-display), after the condensed headings of DOST-SEI's
+   science-scholarships.ph. One weight, Latin only, so it costs one small file. */
+@import '@fontsource/barlow-condensed/latin-600.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -84,6 +88,7 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
+  --font-display: 'Barlow Condensed', var(--font-sans);
   --font-sans: 'Geist Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
@@ -183,16 +188,161 @@
   }
 }
 
-/* A pale school colour (under 3:1 against the page, such as #F2E600) still fills the
-   primary buttons and the active nav item, but those fills would melt into the page. While
-   StoreContext sets data-pale-primary, they get a 1px edge in --primary-text, the darker
-   shade of the same colour that reads on the page (WCAG 1.4.11). Darker school colours,
-   such as CIT-U's maroon, never set the flag and look exactly as before. */
+/* A portal colour under 3:1 against the page still fills the primary buttons and the active
+   nav item, but those fills would melt into the page: a pale school colour such as #F2E600
+   in light mode, and CIT-U's maroon or Ledger Navy on the dark page in dark mode. While
+   StoreContext sets data-pale-primary, they get a 1px edge in --primary-text, the shade of
+   the same colour that reads on the page (WCAG 1.4.11). Colours with enough contrast never
+   set the flag and have no edge. */
 [data-pale-primary] [data-slot='button'][data-variant='default'] {
   border-color: var(--primary-text);
 }
 [data-pale-primary] nav [aria-current='page'] {
   box-shadow: inset 0 0 0 1px var(--primary-text);
+}
+
+/* Switching light and dark mode (toggleTheme in StoreContext). While data-theme-switch is
+   set, no CSS transition runs, so every colour lands in the new theme at once and the
+   only motion is the view transition's. On 'reveal' the browser's cross-fade is turned
+   off, because toggleTheme grows the new theme over the old in a circle instead. */
+:root[data-theme-switch] *,
+:root[data-theme-switch] *::before,
+:root[data-theme-switch] *::after {
+  transition: none !important;
+}
+:root[data-theme-switch='reveal']::view-transition-old(root),
+:root[data-theme-switch='reveal']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The motion of the sign-in, signed-out and account-not-ready screens (PublicFrame in
+   screens/PublicScreens.tsx), after the sliding sign-in panel the team chose as a reference.
+
+   --pf-fill and --pf-strong are the portal's colour and its darker shade. Registered as
+   colours, they can be transitioned, so on a portal switch the header, the colour panel and
+   the tab fill all turn from one portal's colour to the other's together. --pf-band, the
+   gradient that paints them, is rebuilt from the two on every frame of that change. */
+@property --pf-fill {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #16365c;
+}
+@property --pf-strong {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0f2643;
+}
+.pf-frame {
+  --pf-band: linear-gradient(105deg, var(--pf-strong), var(--pf-fill));
+  transition:
+    --pf-fill 700ms cubic-bezier(0.7, 0, 0.2, 1),
+    --pf-strong 700ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+/* Entrance: the header drops in, then the screen rises into place, once per page load. */
+@keyframes pf-drop {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+@keyframes pf-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+@keyframes pf-fade {
+  from {
+    opacity: 0;
+  }
+}
+.pf-drop {
+  animation: pf-drop 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pf-rise {
+  animation: pf-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+.pf-fade {
+  animation: pf-fade 400ms ease-out both;
+}
+
+/* The colour panel on a desktop: it covers the half of the sign-in card whose form is not
+   in use, and slides across to the other half on a switch. The same slow-fast-slow curve
+   as the colour change, so both land together. */
+.pf-panel {
+  transition: translate 700ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+/* The panel's two invitations (one per portal, stacked in the same grid cell). The one
+   leaving fades out fast; the one arriving waits until the panel is past halfway, then
+   fades in and drifts from the side the panel came from. */
+.pf-invite {
+  transition:
+    opacity 200ms ease-in,
+    translate 200ms ease-in;
+}
+.pf-invite[data-active='false'] {
+  opacity: 0;
+}
+.pf-invite[data-active='true'] {
+  transition:
+    opacity 400ms ease-out 320ms,
+    translate 500ms cubic-bezier(0.16, 1, 0.3, 1) 320ms;
+}
+.pf-invite[data-side='school'][data-active='false'] {
+  translate: 2rem 0;
+}
+.pf-invite[data-side='console'][data-active='false'] {
+  translate: -2rem 0;
+}
+
+/* The two forms. On phones and tablets only the chosen portal's form is in the card, and it
+   fades in. On a desktop both are in place, one under the panel, and the one the panel
+   uncovers fades up as the panel passes it. */
+.pf-form[data-active='false'] {
+  display: none;
+}
+.pf-form[data-active='true'] {
+  animation: pf-fade 400ms ease-out both;
+}
+@media (width >= 48rem) {
+  .pf-form {
+    transition: opacity 300ms ease-in;
+  }
+  .pf-form[data-active='false'] {
+    display: block;
+    opacity: 0;
+  }
+  .pf-form[data-active='true'] {
+    animation: none;
+    transition: opacity 450ms ease-out 300ms;
+  }
+}
+
+/* The angled tabs' colour fill (phones and tablets) slides under the chosen tab. Each tab
+   is 9rem wide with a 0.75rem gap, so the second tab starts 9.75rem in. */
+.pf-tab-fill {
+  transition: translate 500ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+.pf-tab-fill[data-portal='console'] {
+  translate: 9.75rem 0;
+}
+
+/* Reduced motion: nothing slides or rises. Colours and words still change, by fading. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-drop,
+  .pf-rise {
+    animation: none;
+  }
+  .pf-panel,
+  .pf-tab-fill {
+    transition: none;
+  }
+  .pf-invite {
+    translate: none !important;
+  }
 }
 
 /* Reduced motion (prefers-reduced-motion: reduce): dialogs, sheets, menus and the command

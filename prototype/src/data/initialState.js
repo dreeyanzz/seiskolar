@@ -94,6 +94,7 @@ export const RETURN_REASONS = [
 export const ALL_SCREENS = [
   { id: 'sign-in', label: 'Sign in', role: 'public' },
   { id: 'no-access', label: 'Account not ready', role: 'public' },
+  { id: 'signed-out', label: 'Signed out', role: 'public' },
   { id: 'nothing-found', label: 'Nothing to show', role: 'any' },
   { id: 'scholar-dashboard', label: 'Scholar: dashboard', role: 'scholar' },
   { id: 'scholar-requirement', label: 'Scholar: a requirement', role: 'scholar' },

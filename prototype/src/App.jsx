@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   SignInScreen,
+  SignedOutScreen,
   NoAccessScreen,
   NothingFoundScreen,
 } from './screens/PublicScreens.tsx'
@@ -162,6 +163,8 @@ function RouterView() {
 
   if (screenId === 'sign-in') {
     content = <SignInScreen />
+  } else if (screenId === 'signed-out' && !activeRole) {
+    content = <SignedOutScreen />
   } else if (screenId === 'no-access' || session.roleId === 'unassigned') {
     content = <NoAccessScreen />
   } else if (!activeRole) {
