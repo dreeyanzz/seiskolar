@@ -17,13 +17,55 @@
   --home-action-hover: #0b4783;
   --home-action-ink: #fff;
   --home-gutter: clamp(1.25rem, 5vw, 4rem);
+  /* The side margin of every section and of the footer: the gutter, or on a wide window
+     whatever centres the content in a 76rem (1216px) column. The sections used to take
+     only the gutter, so on a 1920px screen their text sat far to the left and their lists
+     ran almost to the right edge (the team saw it, 6 December 2026). The percentage is
+     the section's own width, the window's, since it is resolved where it is used. */
+  --home-inline: max(var(--home-gutter), calc((100% - 76rem) / 2));
+  /* The hero's blue: the base under its photos and the tint of the glass over them (and
+     over the photo at the foot of the page). It replaced a gradient sky (deep navy with a
+     bright blue glow, falling light and stars, fading into the page) when the team asked
+     for no gradients on the homepage (6 December 2026). The same in both themes. */
+  --home-sky: #0d4a8f;
   --ring: var(--home-focus);
   min-height: 100vh;
-  padding: clamp(2rem, 8vh, 5rem) clamp(1rem, 5vw, 5rem);
-  background:
-    radial-gradient(ellipse at 54% -4%, #a2bdda, transparent 55%),
-    linear-gradient(150deg, #7c97b9, #385572 55%, #1b344e);
+  background: var(--home-surface);
   color: var(--home-ink);
+  font-family: var(--home-font-text);
+}
+
+/* Type after the faces of DOST-SEI's homepage banner, which the team sent on 7 December
+   2026 with each line's face and weight, asking for the same faces here:
+   - Raleway Bold (700) for every heading, as the banner's "UNDERGRADUATE SCHOLARSHIPS".
+     Raleway draws old-style figures by default, so headings ask for lining ones.
+   - Montserrat ExtraBold (800) for the big figures (.portal-home__count) and the gradient
+     words (.portal-home__emph), as the banner's gradient "2027". Montserrat also keeps
+     the SEIskolar name in the header and the foot, at its own weight.
+   - Raleway Light (300) for the short label under each big figure (the stat labels), as
+     the banner's "DOST – Science Education Institute" sits over its "2027". At 15px, as
+     a light weight needs the size to stay legible.
+   - Hanken Grotesk for all other text, and Hanken Grotesk Bold (700) on the buttons, as
+     the banner's "View List of Examinees" and "Download Test Permit".
+   Before this, headings were Montserrat Bold, after sei.dost.gov.ph (6 December 2026),
+   and before that Raleway set a coloured second line under each heading until the team
+   asked for plain, one-colour headings. The faces are imported in index.css. The
+   homepage and the sign-in screens use them (the sign-in screens set their headings in
+   Barlow Condensed capitals until the team asked them to follow the homepage, 7 December
+   2026); the portals keep Geist from 04-high-fidelity. */
+.portal-home {
+  --home-font-text: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --home-font-heading: 'Raleway Variable', ui-sans-serif, system-ui, sans-serif;
+  --home-font-display: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+.portal-home :is(h1, h2, h3) {
+  font-family: var(--home-font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+.portal-home :is(.portal-home__brand, .portal-home__count, .portal-home__emph) {
+  font-family: var(--home-font-display);
 }
 
 .dark .portal-home {
@@ -43,96 +85,16 @@
   --home-action: #9bd0ff;
   --home-action-hover: #c4e4ff;
   --home-action-ink: #102f50;
-  background: linear-gradient(155deg, #2d4563, #0a1422 72%);
 }
 
+/* The homepage fills the window, edge to edge. It used to sit as a rounded card on a
+   blue-grey backdrop; the team asked (6 December 2026) for the homepage alone, with
+   no backdrop around it. */
 .portal-home__frame {
   position: relative;
   isolation: isolate;
-  max-width: 90rem;
-  margin-inline: auto;
   overflow: clip;
-  border: 1px solid rgb(3 24 53 / 38%);
-  border-radius: 1rem;
   background: var(--home-surface);
-  box-shadow: 0 1.25rem 3.75rem rgb(4 18 42 / 35%);
-}
-
-.portal-home__sky {
-  --home-sky-scrim: radial-gradient(
-    ellipse 54% 29% at 50% 57%,
-    rgb(4 26 58 / 76%) 42%,
-    rgb(4 26 58 / 55%) 65%,
-    transparent 97%
-  );
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 auto;
-  height: clamp(29rem, 41.5vw, 38rem);
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgb(1 15 38 / 40%), transparent 7rem), var(--home-sky-scrim),
-    radial-gradient(
-      ellipse 40% 54% at 51% -13%,
-      #97e8ff,
-      #169bff 33%,
-      rgb(7 105 244 / 64%) 59%,
-      transparent 100%
-    ),
-    radial-gradient(
-      ellipse 85% 86% at 55% -24%,
-      #020d20 62%,
-      #061b35 71%,
-      #063768 78%,
-      #0874f4 87%,
-      #3e9aff 94%,
-      transparent 107%
-    ),
-    linear-gradient(
-      180deg,
-      #031025 24%,
-      #0768dd 48%,
-      var(--home-haze) 70%,
-      var(--home-surface) 100%
-    );
-}
-
-.portal-home__sky::before,
-.portal-home__sky::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-}
-
-.portal-home__sky::before {
-  opacity: 0.54;
-  background:
-    radial-gradient(ellipse, rgb(90 194 255 / 68%), transparent 72%) 14% 0 / 5px 60px,
-    radial-gradient(ellipse, rgb(156 222 255 / 66%), transparent 72%) 39% 2% / 5px 130px,
-    radial-gradient(ellipse, rgb(118 205 255 / 70%), transparent 72%) 58% 0 / 4px 104px,
-    radial-gradient(ellipse, rgb(117 210 255 / 63%), transparent 72%) 72% 1% / 7px 155px,
-    radial-gradient(ellipse, rgb(104 192 255 / 65%), transparent 72%) 80% 9% / 5px 85px;
-  background-repeat: no-repeat;
-}
-
-.portal-home__sky::after {
-  background:
-    radial-gradient(circle at 8% 24%, #81b9f0 0.55px, transparent 1.3px),
-    radial-gradient(circle at 11% 39%, #a5d4ff 0.45px, transparent 1.35px),
-    radial-gradient(circle at 16% 12%, #7199c8 0.65px, transparent 1.45px),
-    radial-gradient(circle at 22% 33%, #679bc8 0.4px, transparent 1.4px),
-    radial-gradient(circle at 24% 49%, #c1e9ff 0.55px, transparent 1.8px),
-    radial-gradient(circle at 28% 20%, #639cd3 0.55px, transparent 1.3px),
-    radial-gradient(circle at 34% 11%, #c9eeff 0.65px, transparent 1.6px),
-    radial-gradient(circle at 45% 30%, #9ccfff 0.65px, transparent 1.5px),
-    radial-gradient(circle at 54% 8%, #c9eeff 0.65px, transparent 1.6px),
-    radial-gradient(circle at 61% 15%, #9acafe 0.55px, transparent 1.3px),
-    radial-gradient(circle at 65% 25%, #7ee0ff 0.55px, transparent 1.65px),
-    radial-gradient(circle at 72% 39%, #c3eaff 0.65px, transparent 1.5px),
-    radial-gradient(circle at 78% 28%, #70c6ff 0.5px, transparent 1.55px),
-    radial-gradient(circle at 85% 12%, #7bb7ee 0.7px, transparent 1.5px),
-    radial-gradient(circle at 90% 21%, #a1ceff 0.65px, transparent 1.5px),
-    radial-gradient(circle at 93% 46%, #d6f2ff 0.6px, transparent 1.6px);
 }
 
 .portal-home__header {
@@ -158,7 +120,7 @@
   gap: 0.55rem;
   border-radius: 0.55rem;
   font-size: 0.95rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .portal-home__brand-tile {
@@ -207,6 +169,11 @@
   font-size: 0.8125rem;
   font-weight: 550;
   white-space: nowrap;
+}
+
+/* Buttons in Hanken Grotesk Bold, as the banner's buttons (see the type note above). */
+.portal-home :is(.portal-home__entry, .portal-home__learn) {
+  font-weight: 700;
 }
 
 .portal-home__nav a {
@@ -269,6 +236,7 @@
 }
 
 .portal-home__hero {
+  position: relative;
   padding: clamp(4rem, 7.5vw, 6.75rem) var(--home-gutter) clamp(4.75rem, 8.2vw, 7.5rem);
   text-align: center;
   color: #f7fbff;
@@ -277,30 +245,65 @@
 .portal-home__hero h1,
 .portal-home__workflow h2,
 .portal-home__signin h1 {
-  font-weight: 550;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
+/* A plain sentence, not a slogan, so it is set a step smaller than the old two-word
+   headline and balanced over its lines. 23ch keeps it to two lines with the emphasised
+   "scholarship requirements" whole on the second, in Raleway and Montserrat ExtraBold,
+   which are wider than the Montserrat Bold it was measured for (19ch split the phrase). */
 .portal-home__hero h1 {
-  font-size: clamp(2.05rem, 5.05vw, 4.65rem);
-  line-height: 1;
-  text-shadow: 0 2px 18px rgb(3 17 40 / 42%);
+  max-width: 23ch;
+  margin-inline: auto;
+  font-size: clamp(2rem, 4.4vw, 4rem);
+  line-height: 1.05;
+  text-wrap: balance;
 }
 
-.portal-home__hero h1 em,
-.portal-home__workflow h2 em {
-  display: block;
-  font-weight: 430;
+/* Emphasis in the colours of the "Let's build this nation together" banner the team sent
+   on 7 December 2026, asking for its yellow-to-blue lettering on the homepage's key words.
+   For these words only, it sets aside the 6 December asks for one-colour headings and no
+   gradients (see the type and motion notes in this file). Two places use it, both on the
+   blue glass: the hero's "scholarship requirements" and the closing "SEIskolar".
+   The stops were sampled from the banner's lettering: #f6ce6c, #b5c789, #5bbca6, #3b9199
+   and #196689. The banner sets them on a pale grey, where its deep blue end shows; on the
+   hero's blue (--home-sky) that end would vanish, so the last three were lightened, keeping
+   their hue, until every stop reads at 4.5:1 or more on --home-sky. On the light page every
+   stop is under 2:1, so the class is for words on the blue glass only. Each line of a
+   wrapped phrase gets the whole gradient (box-decoration-break), and in forced-colours mode
+   the words fall back to the system text colour. */
+.portal-home__emph {
+  font-weight: 800;
+  background: linear-gradient(
+    90deg,
+    #f6ce6c,
+    #b5c789 25%,
+    #6acbb4 50%,
+    #74c8d0 75%,
+    #7dc4eb
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (forced-colors: active) {
+  .portal-home__emph {
+    background: none;
+    color: CanvasText;
+  }
 }
 
 .portal-home__intro {
-  max-width: 29rem;
-  margin: 1.1rem auto 0;
-  color: #f0f7ff;
+  max-width: 38rem;
+  margin: 1.25rem auto 0;
+  color: #fff;
   font-size: clamp(0.9rem, 1.35vw, 1.0625rem);
   line-height: 1.55;
   text-wrap: pretty;
-  text-shadow: 0 1px 8px #06244a;
 }
 
 .portal-home__learn {
@@ -317,9 +320,8 @@
 }
 
 .portal-home__workflow,
-.portal-home__network,
-.portal-home__footer {
-  margin-inline: var(--home-gutter);
+.portal-home__network {
+  margin-inline: var(--home-inline);
 }
 
 .portal-home :is(#ledger-overview, #workflow-steps, #dost-network) {
@@ -342,10 +344,6 @@
   max-width: 13ch;
   font-size: clamp(2.1rem, 4.15vw, 3.7rem);
   line-height: 1.035;
-}
-
-.portal-home__workflow h2 em {
-  color: var(--home-accent);
 }
 
 .portal-home :is(.portal-home__workflow p, .portal-home__network-heading p) {
@@ -390,8 +388,8 @@
 .portal-home__workflow h3 {
   margin-bottom: 0.3rem;
   font-size: 1.05rem;
-  font-weight: 630;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   text-wrap: pretty;
 }
 
@@ -411,8 +409,8 @@
 
 .portal-home__network h2 {
   font-size: clamp(1.55rem, 2.5vw, 2.1rem);
-  font-weight: 580;
-  letter-spacing: -0.035em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 
 .portal-home__network ul {
@@ -439,28 +437,76 @@
   font-size: 0.75rem;
 }
 
-.portal-home__footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding-block: 1rem;
-  border-top: 1px solid var(--home-line);
-  color: var(--home-muted);
-  font-size: 0.75rem;
+/* The sign-in, signed-out and account-not-ready screens (PublicFrame in PublicScreens.tsx)
+   on the homepage's page, filling the window as the homepage does (this rule used to hold
+   them in a 68rem column). The components on their cards read the tokens below, so the
+   card and its fields take the homepage's colours: its ink and muted text, its pale lines
+   and field edges at 3:1 or more. The team asked for them to follow the homepage,
+   7 December 2026. */
+.portal-home--signin {
+  --card: #fff;
+  --card-foreground: var(--home-ink);
+  --foreground: var(--home-ink);
+  --muted-foreground: var(--home-muted);
+  --border: var(--home-line);
+  --input: var(--home-field-edge);
 }
 
-.portal-home--signin .portal-home__frame {
-  max-width: 68rem;
+.dark .portal-home--signin {
+  --card: #10253e;
 }
 
+/* The portal's colour, --pf-fill (PublicFrame sets it on .pf-frame): CIT-U's maroon on the
+   School portal, Ledger Navy on the DOST console. The team asked to keep the school's red
+   when these screens took the homepage's look (7 December 2026). It fills the main buttons
+   and the chosen portal tab with white text in both themes, and marks focused fields. In dark mode the marks use a
+   pale tint of it, as the colour itself is too dark to read on the dark card. */
+.portal-home--signin .pf-frame {
+  --primary: var(--pf-fill);
+  --primary-foreground: #fff;
+  --primary-text: var(--pf-fill);
+}
+
+.dark .portal-home--signin .pf-frame {
+  --primary-text: color-mix(in oklch, var(--pf-fill) 30%, #fff);
+}
+
+/* With no colour behind it, the header on these screens is drawn in the homepage's ink on
+   its pale page, not in the white it uses over the hero: the words, the theme switch as a
+   pale chip, the mark's white tile with a hairline edge, and a focus ring that shows on
+   the pale page. */
+.portal-home--signin .portal-home__header,
+.portal-home--signin .portal-home__back {
+  color: var(--home-ink);
+}
+
+.portal-home--signin .portal-home__brand-tile {
+  box-shadow: inset 0 0 0 1px var(--home-line);
+}
+
+.portal-home--signin .portal-home__theme,
+.portal-home--signin .portal-home__theme:hover {
+  border-color: var(--home-line);
+  background: var(--home-chip);
+  color: var(--home-ink);
+}
+
+.portal-home--signin .portal-home__theme:hover {
+  background: var(--home-chip-hover);
+}
+
+.portal-home--signin .portal-home__header :is(a, button):focus-visible {
+  outline-color: var(--home-focus);
+}
+
+/* The sign-in screens' header scrolls with the page: the homepage's sticky header darkens
+   to navy as the page moves under it (home-header, further down), which would hide this
+   header's ink words, and these screens are short. */
 .portal-home--signin .portal-home__header {
+  position: static;
   grid-template-columns: 1fr auto;
   grid-template-areas: 'brand controls';
-}
-
-.portal-home--signin .portal-home__sky {
-  height: 32rem;
+  animation: none;
 }
 
 .portal-home__signin {
@@ -640,24 +686,10 @@
 @media (max-width: 37.5rem) {
   .portal-home {
     --home-gutter: 1.1rem;
-    padding: 0.65rem 0.45rem;
-  }
-
-  .portal-home__frame {
-    border-radius: 0.8rem;
   }
 
   .portal-home__header {
     padding-inline: 0.7rem;
-  }
-
-  .portal-home__sky {
-    --home-sky-scrim: radial-gradient(
-      ellipse 97% 34% at 50% 64%,
-      rgb(4 26 58 / 78%) 43%,
-      rgb(4 26 58 / 57%) 68%,
-      transparent 97%
-    );
   }
 
   .portal-home__hero {
@@ -665,9 +697,7 @@
   }
 
   .portal-home__hero h1 {
-    max-width: 16ch;
-    margin-inline: auto;
-    font-size: clamp(2.15rem, 8.6vw, 3.3rem);
+    font-size: clamp(1.9rem, 7.6vw, 2.9rem);
   }
 
   .portal-home__intro {
@@ -686,5 +716,990 @@
 
   .portal-home__back span {
     display: none;
+  }
+}
+
+/* The homepage's motion and its newer sections. The team first asked for a homepage that
+   moves like DOST-SEI's own site, sei.dost.gov.ph, then for one that does not feel
+   static. The team's leader then found it too flashy for DOST (6 December 2026), so the
+   motion is now quiet, plays as each part scrolls into view, and otherwise only answers
+   the visitor:
+   - There are no turning rings, drifting glow, falling light, shimmer, sweep, pulse or
+     spinning border, and nothing on the page is a gradient (6 December 2026), except the
+     lettering of two emphasised phrases asked for on 7 December (.portal-home__emph). The one
+     thing that repeats is the hero's photos (asked for the same day), each fading in over
+     the last every six seconds under a flat blue glass; see Hero photos, further down.
+   - Each time a block scrolls into view, it fades in and rises a little, after
+     sei's own reveal; lines draw;
+     the statuses light one by one, each label showing as its dot lights; the "before"
+     lines are struck through; figures count up.
+   - The team then asked for more motion that is still not flashy (6 December 2026), so
+     what the visitor does moves too, briefly and over a short distance: the "before and
+     now" cards and the deadline note lift 3px under the pointer, and the hero button's
+     arrow dips towards what it opens. (A "Try it" demo under the statuses, which moved a
+     document through them, was taken out at the team's request the same day.)
+   - On scroll (browsers with scroll-driven animations): a thin reading-progress line,
+     and a header that stays at the top and darkens so its links stay readable.
+   - So the page is never still for long (the team found it static, 6 December 2026),
+     without anything flashy: each hero photo slowly zooms out while it shows, the photo
+     at the foot of the page settles from a slight zoom as it scrolls past. See Depth,
+     further down. None of it runs with reduced motion. (An outlined "SEI" that sat and
+     drifted behind the workflow heading was taken out with the homepage's slogans, 6
+     December 2026: once that heading became one plain line, the big letters sat behind
+     its paragraph instead.)
+   - Nothing tips towards, glows under or follows the pointer.
+   HomepageScreen in PublicScreens.tsx sets data-shown on each [data-reveal] block when it
+   comes into view and takes it off once the block has fully left, so every reveal plays
+   again on the next pass; --d staggers blocks that show together. With reduced
+   motion, blocks only fade in, and figures and lines show at once. */
+@property --home-n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.portal-home {
+  --home-count: #0b6fdc;
+  --home-amber: #b45309;
+}
+
+.dark .portal-home {
+  --home-count: #7cc4ff;
+  --home-amber: #fbbf24;
+}
+
+/* A section is a landing point for the section links, not a control: it takes focus
+   for screen readers and the Tab key, but draws no ring (it used to draw a white box). */
+.portal-home section:focus {
+  outline: none;
+}
+
+/* The reading progress line, along the top of the window. Shown only where it can
+   follow the scroll (see the @supports block below). */
+.portal-home__progress {
+  display: none;
+}
+
+/* ---- Reveal ---- */
+
+/* A block fades in and rises a little, each time it scrolls into view. */
+.portal-home [data-reveal] {
+  transition:
+    opacity 0.8s ease,
+    translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--d, 0) * 120ms);
+}
+
+.portal-home [data-reveal]:not([data-shown]) {
+  opacity: 0;
+  translate: 0 0.75rem;
+}
+
+/* An arrow leans towards where its link goes: the header's "Sign in" to the right, the
+   hero's "See how it works" down to the workflow. */
+.portal-home :is(.portal-home__entry, .portal-home__learn) svg {
+  transition: translate 0.2s ease;
+}
+
+.portal-home__entry:hover svg {
+  translate: 3px 0;
+}
+
+.portal-home__learn:hover svg {
+  translate: 0 3px;
+}
+
+/* ---- Workflow ---- */
+
+/* Each step's top line draws from left to right, led by the accent. */
+.portal-home__workflow-list li {
+  position: relative;
+  border-top-color: transparent;
+}
+
+.portal-home__workflow-list li::before,
+.portal-home__people li::before,
+.portal-home__limits li::before {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--home-accent);
+  content: '';
+  transform-origin: 0 50%;
+  scale: 0 1;
+  transition: scale 1.1s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--d, 0) * 140ms + 0.1s);
+}
+
+:is(.portal-home__workflow-list, .portal-home__people, .portal-home__limits)
+  li[data-shown]::before {
+  scale: 1 1;
+}
+
+/* An icon changes colour on hover (see Hover, further down). */
+:is(.portal-home__workflow-icon, .portal-home__change-icon, .portal-home__person-icon) {
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+/* ---- Newer sections: shared layout ---- */
+
+.portal-home__status,
+.portal-home__why,
+.portal-home__people-section,
+.portal-home__limits {
+  margin-inline: var(--home-inline);
+  padding-block: clamp(3rem, 6.5vw, 5.5rem);
+  border-top: 1px solid var(--home-line);
+}
+
+.portal-home__section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr);
+  align-items: end;
+  gap: 1rem clamp(2rem, 6vw, 5rem);
+  margin-bottom: clamp(2rem, 4.5vw, 3.5rem);
+}
+
+.portal-home__section-head h2 {
+  max-width: 16ch;
+  font-size: clamp(1.9rem, 3.6vw, 3.1rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+
+.portal-home :is(.portal-home__section-head p, .portal-home__status-notes p) {
+  max-width: 38ch;
+  color: var(--home-muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.portal-home
+  :is(.portal-home__status-notes, .portal-home__changes, .portal-home__people)
+  h3 {
+  margin-bottom: 0.3rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+:is(.portal-home__change-icon, .portal-home__person-icon) {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 1rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--home-chip);
+  color: var(--home-accent);
+}
+
+:is(.portal-home__change-icon, .portal-home__person-icon) svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* ---- Filing statuses ---- */
+
+/* The four states that follow one another sit on a line that draws from one to the
+   next, each dot lighting as the line reaches it. Returned stands apart, after a dashed
+   rule, in amber. */
+.portal-home__states {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.portal-home__states li {
+  position: relative;
+  padding-right: 1.25rem;
+}
+
+.portal-home__states li[data-state='returned'] {
+  padding-left: 1.25rem;
+  border-left: 1px dashed var(--home-line);
+}
+
+.portal-home__state-dot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-bottom: 1rem;
+  border: 2px solid var(--home-line);
+  border-radius: 50%;
+  background: var(--home-surface);
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease;
+  transition-delay: calc(var(--s) * 380ms + 300ms);
+}
+
+.portal-home__states[data-shown] .portal-home__state-dot {
+  border-color: var(--home-accent);
+  background: var(--home-accent);
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--home-accent) 18%, transparent);
+}
+
+.portal-home__states[data-shown] li[data-state='returned'] .portal-home__state-dot {
+  border-color: var(--home-amber);
+  background: var(--home-amber);
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--home-amber) 18%, transparent);
+}
+
+.portal-home__states li:nth-child(-n + 3)::before,
+.portal-home__states li:nth-child(-n + 3)::after {
+  position: absolute;
+  top: calc(0.55rem - 1px);
+  left: 1.1rem;
+  right: 0;
+  height: 2px;
+  background: var(--home-line);
+  content: '';
+}
+
+.portal-home__states li:nth-child(-n + 3)::after {
+  background: var(--home-accent);
+  transform-origin: 0 50%;
+  scale: 0 1;
+  transition: scale 380ms linear calc(var(--s) * 380ms + 300ms);
+}
+
+.portal-home__states[data-shown] li::after {
+  scale: 1 1;
+}
+
+.portal-home__states p {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+/* Each status's name and line show as its dot lights, so the four read in order. */
+.portal-home__states :is(p, span:not(.portal-home__state-dot)) {
+  transition: opacity 0.5s ease calc(var(--s) * 380ms + 300ms);
+}
+
+.portal-home__states:not([data-shown]) :is(p, span:not(.portal-home__state-dot)) {
+  opacity: 0;
+}
+
+.portal-home__states span:not(.portal-home__state-dot) {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--home-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.portal-home__status-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem clamp(2rem, 5vw, 4rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+
+.portal-home__reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.portal-home__reasons li {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--home-line);
+  border-radius: 999px;
+  background: var(--home-chip);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+/* The deadline note, set apart in a quiet panel. */
+.portal-home__deadline {
+  padding: 1.25rem 1.4rem 1.35rem;
+  border: 1px solid var(--home-line);
+  border-radius: 1rem;
+  background: var(--home-panel);
+}
+
+/* ---- What SEIskolar replaces ---- */
+
+.portal-home__changes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.portal-home__changes li {
+  padding: 1.35rem 1.4rem 1.5rem;
+  border: 1px solid var(--home-line);
+  border-radius: 1rem;
+  background: var(--home-panel);
+}
+
+.portal-home__changes p {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.portal-home__changes p span {
+  display: block;
+  margin: 1rem 0 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.portal-home__before {
+  color: var(--home-muted);
+}
+
+.portal-home__now span {
+  color: var(--home-accent);
+}
+
+/* The old way is struck through by a line drawn across it, line after line. The
+   "gradient" is one solid colour: it only paints the line, so that the line can grow. */
+.portal-home__before s {
+  background: linear-gradient(currentColor, currentColor) 0 60% / 0 1px no-repeat;
+  text-decoration: none;
+  transition: background-size 1.2s cubic-bezier(0.65, 0, 0.35, 1)
+    calc(var(--d, 0) * 140ms + 0.7s);
+}
+
+[data-shown] .portal-home__before s {
+  background-size: 100% 1px;
+}
+
+/* ---- Roles ---- */
+
+.portal-home__people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: 2rem 1.5rem;
+}
+
+/* Each role is a column, so its "Open the demo" button sits at the foot of the row,
+   level with its neighbours', however long the text above it. */
+.portal-home__people li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 1.25rem;
+}
+
+.portal-home__people p {
+  color: var(--home-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.portal-home__people .portal-home__person-portal {
+  display: inline-block;
+  margin-bottom: 0.6rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--home-line);
+  border-radius: 999px;
+  color: var(--home-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.portal-home__person-portal[data-portal='school'] {
+  border-color: transparent;
+  background: var(--home-chip);
+  color: var(--home-accent);
+}
+
+/* ---- Regions and schools ---- */
+
+/* The figures. A registered integer can be transitioned, and a counter prints it, so
+   the digits count up with no script. shortcut: a counter prints no thousands separator,
+   so a figure past 999 counts as 1234; switch to a script if the demo data grows that
+   big. One row of three on every screen; on a phone the labels wrap instead of a figure
+   dropping to a line of its own. The figure sits above its label (column-reverse keeps
+   the label first for screen readers), and flex-end holds the figures level when one
+   label wraps and the others do not. */
+.portal-home__stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: 0.75rem clamp(1.25rem, 4vw, 3rem);
+}
+
+.portal-home__stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.portal-home__stats dt {
+  color: var(--home-muted);
+  font-family: var(--home-font-heading);
+  font-size: 0.9375rem;
+  font-weight: 300;
+}
+
+.portal-home__count {
+  counter-reset: home-n var(--home-n);
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  transition: --home-n 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s;
+}
+
+[data-shown] .portal-home__count {
+  --home-n: var(--to);
+}
+
+.portal-home__count::after {
+  content: counter(home-n);
+  color: var(--home-count);
+}
+
+/* ---- What SEIskolar does not do ---- */
+
+.portal-home__limits {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  align-items: start;
+  gap: 1.5rem clamp(2rem, 7vw, 6rem);
+}
+
+.portal-home__limits h2 {
+  max-width: 13ch;
+  font-size: clamp(1.55rem, 2.5vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.portal-home__limits ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+}
+
+.portal-home__limits li {
+  position: relative;
+  padding-top: 0.9rem;
+}
+
+.portal-home__limits li p {
+  font-weight: 650;
+}
+
+.portal-home__limits li span {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--home-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* ---- Phones and narrow windows ---- */
+
+@media (max-width: 47.5rem) {
+  .portal-home__section-head,
+  .portal-home__status-notes,
+  .portal-home__changes,
+  .portal-home__limits,
+  .portal-home__limits ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The statuses run down the page: the dot on the left, the line between dots. */
+  .portal-home__states {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-home__states li {
+    display: grid;
+    grid-template-columns: 1.1rem minmax(0, 1fr);
+    column-gap: 0.9rem;
+    padding: 0 0 1.35rem;
+  }
+
+  .portal-home__states li[data-state='returned'] {
+    padding: 1rem 0 0;
+    border-top: 1px dashed var(--home-line);
+    border-left: 0;
+  }
+
+  .portal-home__state-dot {
+    grid-row: span 2;
+    margin: 0.15rem 0 0;
+  }
+
+  .portal-home__states li:nth-child(-n + 3)::before,
+  .portal-home__states li:nth-child(-n + 3)::after {
+    top: 1.25rem;
+    left: calc(0.55rem - 1px);
+    width: 2px;
+    height: 100%;
+    right: auto;
+  }
+
+  .portal-home__states li:nth-child(-n + 3)::after {
+    transform-origin: 50% 0;
+    scale: 1 0;
+  }
+
+  .portal-home__states::after {
+    display: none;
+  }
+}
+
+/* ---- Hover and the role buttons ---- */
+
+/* A step, a role or a "before and now" card answers the pointer by filling its icon with
+   the accent. The cards and the deadline note also lift 3px and take an accent edge. The
+   lift is a transform, not the translate the reveal uses, so it keeps its own quick
+   transition while the reveal keeps its slow, staggered one. Nothing tips towards, glows
+   under or follows the pointer. */
+@media (hover: hover) {
+  .portal-home__workflow-list li:hover .portal-home__workflow-icon,
+  .portal-home__people li:hover .portal-home__person-icon,
+  .portal-home__changes li:hover .portal-home__change-icon {
+    background: var(--home-accent);
+    color: var(--home-surface);
+  }
+
+  .portal-home :is(.portal-home__changes li, .portal-home__deadline)[data-reveal] {
+    transition:
+      opacity 0.8s ease,
+      translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease;
+    transition-delay: calc(var(--d, 0) * 120ms), calc(var(--d, 0) * 120ms), 0s, 0s, 0s;
+  }
+
+  .portal-home :is(.portal-home__changes li, .portal-home__deadline):hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--home-accent) 45%, var(--home-line));
+    box-shadow: 0 14px 28px -22px rgb(16 47 80 / 55%);
+  }
+}
+
+/* Each role's way into the demo: it signs in as that role's demo person. */
+.portal-home__person-try {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  color: var(--home-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.portal-home__person-try svg {
+  width: 1rem;
+  height: 1rem;
+  transition: translate 0.25s ease;
+}
+
+.portal-home__person-try:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.portal-home__person-try:hover svg {
+  translate: 0.2rem 0;
+}
+
+.portal-home__person-try:focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 3px;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .portal-home__person-try {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- Hero photos ---- */
+
+/* The hero's photos (HomePhotos in PublicScreens.tsx), after sei.dost.gov.ph. They reach
+   up behind the header by its height (--home-header-h, which PublicLayout measures), so
+   the header and hero read as one panel. They sit under a frosted blue glass: blurred a
+   little and tinted with a deeper shade of the hero's blue (--home-sky mixed with 35% navy)
+   at 68%. The team asked for a darker but lighter-handed tint than the first one (flat
+   --home-sky at 80%), then lighter again: 68% is the lightest that still keeps the white
+   text at 4.5:1 or better (4.7:1) over a pure white pixel. The blur is 3px, down from 6px
+   because the team asked for sharper photos. The supplied photos are small (350 to 576
+   pixels wide), and the light blur still softens their grain across a wide window. A
+   new photo fades in over the last one in 1.2 seconds, and the old one stays fully shown
+   beneath it until it is covered, then drops away unseen, so the hero never dims
+   between photos. */
+.portal-home__photos {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--home-header-h, 4rem)) 0 0;
+  overflow: hidden;
+  background: var(--home-sky);
+}
+
+.portal-home__photos img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0s linear 1.2s;
+}
+
+.portal-home__photos img[data-active] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 1.2s ease-in-out;
+}
+
+:is(.portal-home__photos, .portal-home__closing-photo)::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: rgb(9 52 102 / 68%);
+  -webkit-backdrop-filter: blur(3px) saturate(1.2);
+  backdrop-filter: blur(3px) saturate(1.2);
+  content: '';
+}
+
+/* ---- Foot of the page ---- */
+
+/* After sei.dost.gov.ph's foot (HomeFooter in PublicScreens.tsx): a closing line over a
+   photo under the hero's blue glass, then a dark panel whose top rises in one wide curve
+   over the bottom of the photo. --home-arc is the height of that curve. Every colour is
+   flat: the homepage has no gradients. The same in both themes. */
+.portal-home__footer {
+  --home-arc: clamp(2.5rem, 7vw, 6rem);
+  --home-footer: #061529;
+  color: #f7fbff;
+}
+
+.portal-home__closing {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(4.5rem, 10vw, 8.5rem) var(--home-gutter)
+    calc(clamp(4rem, 8vw, 6.5rem) + var(--home-arc));
+  text-align: center;
+}
+
+.portal-home__closing-photo {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: var(--home-sky);
+}
+
+.portal-home__closing-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-home__closing h2 {
+  font-size: clamp(2rem, 5.2vw, 4.25rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.portal-home__closing-note {
+  max-width: 34rem;
+  margin: 1.1rem auto 0;
+  color: #fff;
+  font-size: clamp(0.9375rem, 1.35vw, 1.0625rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.portal-home__closing .portal-home__entry {
+  margin-top: 1.75rem;
+}
+
+.portal-home__footer-info {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: 2rem clamp(2rem, 5vw, 4rem);
+  margin-top: calc(-1 * var(--home-arc));
+  padding: calc(var(--home-arc) + 1rem) var(--home-inline) clamp(2.5rem, 5vw, 3.5rem);
+  border-radius: 50% 50% 0 0 / var(--home-arc) var(--home-arc) 0 0;
+  background: var(--home-footer);
+  color: #b9cde3;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.portal-home__footer-about .portal-home__brand {
+  margin-bottom: 0.9rem;
+  color: #f7fbff;
+}
+
+.portal-home__footer-about p + p {
+  margin-top: 0.6rem;
+}
+
+.portal-home__footer-info h2 {
+  margin-bottom: 0.6rem;
+  color: #f7fbff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.portal-home__footer-info a {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.3rem;
+  color: #e3efff;
+}
+
+.portal-home__footer-info a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.portal-home__footer-info a svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* The page's own focus colours are for the light page; on the dark foot and the blue
+   hero, focus shows in white. */
+:is(.portal-home__footer, .portal-home__hero) :focus-visible {
+  outline: 2px solid #f7fbff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 47.5rem) {
+  .portal-home__footer-info {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portal-home__footer-about {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .portal-home__footer-info a {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- Depth ---- */
+
+/* Slow, quiet motion that keeps the page from standing still, and nothing that blinks,
+   loops fast or follows the pointer. Only without reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Each hero photo zooms out from 106% to 100% at one steady pace over nine seconds:
+     the six it is the current photo, then the 1.2 it is being covered (as data-leaving,
+     which HomePhotos sets on the photo before the current one), and a little to spare.
+     Keeping the same animation through both attributes means it never restarts or
+     stops, so the outgoing photo does not jump, and the two photos in a crossfade move
+     at the same speed. The team asked for a cleaner switch than the first version,
+     which zoomed each new photo fastest from 108% just as it faded in, and snapped the
+     old one back to 100% the moment it stopped being current. */
+  .portal-home__photos img:is([data-active], [data-leaving]) {
+    animation: home-photo-zoom 9s linear both;
+  }
+
+  @keyframes home-photo-zoom {
+    from {
+      scale: 1.06;
+    }
+
+    to {
+      scale: 1;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    /* The photo at the foot of the page settles from 115% to 100% as it scrolls through
+       the window, so it moves only while the page does. */
+    .portal-home__closing-photo img {
+      animation: home-closing-zoom linear both;
+      animation-timeline: view();
+    }
+
+    @keyframes home-closing-zoom {
+      from {
+        scale: 1.15;
+      }
+
+      to {
+        scale: 1;
+      }
+    }
+  }
+}
+
+/* ---- Scrollbar ---- */
+
+/* The homepage's own scrollbar (HomeScrollbar in PublicScreens.tsx). While the homepage is
+   open, the html element carries .home-scrollbar, which hides the browser's: the page then
+   runs to the window's right edge, with no strip of page colour beside the hero's photos.
+   This file is unlayered, so it wins over the grey scrollbar colour index.css gives every
+   screen. Hidden, the bar takes no clicks, so it never covers the page; on touch screens
+   it only shows the scroll position, since a finger scrolls the page itself. */
+html.home-scrollbar {
+  scrollbar-width: none;
+}
+
+html.home-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.portal-home__scrollbar {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0.875rem;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 0.35s ease;
+}
+
+.portal-home__scrollbar[data-visible] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The thumb: the accent, edged in white so it shows on the blue hero, the light page and
+   the dark footer alike. It widens under the pointer and while dragged. */
+.portal-home__scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  width: 6px;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--home-accent) 80%, transparent);
+  transition:
+    width 0.15s ease,
+    right 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.portal-home__scrollbar:hover .portal-home__scrollbar-thumb,
+.portal-home__scrollbar[data-dragging] .portal-home__scrollbar-thumb {
+  right: 2px;
+  width: 9px;
+  background: var(--home-accent);
+}
+
+@media (pointer: coarse) {
+  .portal-home__scrollbar[data-visible] {
+    pointer-events: none;
+  }
+}
+
+/* ---- On scroll ---- */
+
+@supports (animation-timeline: scroll()) {
+  .portal-home__progress {
+    position: fixed;
+    z-index: 30;
+    inset: 0 0 auto;
+    display: block;
+    height: 3px;
+    background: #5fb4ff;
+    transform-origin: 0 50%;
+    animation: home-progress linear both;
+    animation-timeline: scroll(root);
+  }
+
+  /* The header stays at the top and, from clear over the hero's photos, darkens to a
+     deep, frosted navy as the page moves under it, so its white links stay readable over
+     the light page below the hero. */
+  .portal-home__header {
+    position: sticky;
+    z-index: 20;
+    top: 0;
+    animation: home-header linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 10rem;
+  }
+
+  .portal-home :is(#ledger-overview, #workflow-steps, #who-uses, #dost-network) {
+    scroll-margin-top: 5rem;
+  }
+
+  @keyframes home-progress {
+    from {
+      scale: 0 1;
+    }
+
+    to {
+      scale: 1 1;
+    }
+  }
+
+  @keyframes home-header {
+    to {
+      background: rgb(4 20 46 / 82%);
+      box-shadow: 0 0.5rem 1.5rem rgb(2 12 30 / 25%);
+      backdrop-filter: blur(14px);
+    }
+  }
+}
+
+@media (max-width: 47.5rem) {
+  @supports (animation-timeline: scroll()) {
+    .portal-home :is(#ledger-overview, #workflow-steps, #who-uses, #dost-network) {
+      scroll-margin-top: 7.5rem;
+    }
+  }
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-home [data-reveal]:not([data-shown]) {
+    translate: none;
+  }
+
+  .portal-home__states :is(p, span:not(.portal-home__state-dot)),
+  .portal-home__photos img {
+    transition: none;
+  }
+
+  .portal-home :is(.portal-home__changes li, .portal-home__deadline):hover,
+  .portal-home :is(.portal-home__entry, .portal-home__learn):hover svg {
+    transform: none;
+    translate: none;
+  }
+
+  .portal-home__count,
+  .portal-home__before s,
+  .portal-home__state-dot,
+  .portal-home__states li::after,
+  :is(.portal-home__workflow-list, .portal-home__people, .portal-home__limits)
+    li::before {
+    transition: none;
   }
 }

@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   HomepageScreen,
   SignInScreen,
+  SignedOutScreen,
   NoAccessScreen,
   NothingFoundScreen,
 } from './screens/PublicScreens.tsx'
@@ -163,6 +164,8 @@ function RouterView() {
     content = <HomepageScreen />
   } else if (screenId === 'sign-in') {
     content = <SignInScreen />
+  } else if (screenId === 'signed-out' && !activeRole) {
+    content = <SignedOutScreen />
   } else if (screenId === 'no-access' || session.roleId === 'unassigned') {
     content = <NoAccessScreen />
   } else if (!activeRole) {

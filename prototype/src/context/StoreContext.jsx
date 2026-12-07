@@ -1,7 +1,15 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { ALL_SCREENS, ROLES, createInitialState } from '../data/initialState.js'
 import {
+  DARK_SURFACE,
   PAGE,
   contrastRatio,
   isHexColour,
@@ -111,7 +119,10 @@ export function StoreProvider({ children }) {
     }
   }, [session])
 
-  useEffect(() => {
+  // A layout effect, like the portal colours below, so the page is fully in the new theme
+  // by the time toggleTheme's flushSync returns, which is when the theme switch's view
+  // transition takes its picture of the new page.
+  useLayoutEffect(() => {
     try {
       localStorage.setItem(THEME_KEY, theme)
     } catch {
@@ -130,7 +141,7 @@ export function StoreProvider({ children }) {
   const activeRole =
     session.roleId && ROLES[session.roleId] ? ROLES[session.roleId] : null
   const isSchoolPortal =
-    route.screen === 'sign-in'
+    route.screen === 'sign-in' || route.screen === 'signed-out'
       ? (route.params.portal || session.portalPreview) !== 'console'
       : route.screen === 'no-access'
         ? true
@@ -138,37 +149,31 @@ export function StoreProvider({ children }) {
           ? activeRole.portal === 'school'
           : true
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement
     document.body.setAttribute('data-portal', isSchoolPortal ? 'school' : 'console')
 
-    // Dark mode is neutral: the stylesheet's dark --primary applies and no brand colour
-    // fills a control (DESIGN.md, the Neutral Night Rule).
-    if (theme === 'dark') {
-      root.style.removeProperty('--primary')
-      root.style.removeProperty('--primary-foreground')
-      root.style.removeProperty('--primary-text')
-      root.removeAttribute('data-pale-primary')
-      return
-    }
-
     // The school portal borrows the school's primary colour; the DOST console uses
-    // SEIskolar's (DESIGN.md, the Borrowed Colour Rule).
+    // SEIskolar's (DESIGN.md, the Borrowed Colour Rule). Dark mode keeps it too: dark mode
+    // used to drop it for a light grey, so buttons faded from the portal's colour to
+    // white-on-black when the theme changed, and the portal lost its identity.
     const primary =
       isSchoolPortal && citu
         ? isHexColour(citu.primaryColor)
           ? citu.primaryColor
           : SCHOOL_PRIMARY_FALLBACK
         : SEISKOLAR_NAVY
+    const surface = theme === 'dark' ? DARK_SURFACE : PAGE
     root.style.setProperty('--primary', primary)
     root.style.setProperty('--primary-foreground', getContrastText(primary))
-    // The same colour as text on the page (links, the timeline's current step), or a
-    // darker shade of it when it is too light to read there (src/lib/contrast.ts).
-    root.style.setProperty('--primary-text', readableBrandText(primary).color)
-    // A colour under 3:1 against the page (a pale yellow, say) would leave filled buttons
-    // and the active nav item without a visible edge; index.css gives them one in
-    // --primary-text while this flag is set (WCAG 1.4.11).
-    root.toggleAttribute('data-pale-primary', contrastRatio(primary, PAGE) < 3)
+    // The same colour as text (links, the timeline's current step), or the nearest shade of
+    // it that reads: darker on the light page, lighter in dark mode (src/lib/contrast.ts).
+    root.style.setProperty('--primary-text', readableBrandText(primary, surface).color)
+    // A colour under 3:1 against the page (a pale yellow in light mode, CIT-U's maroon or
+    // Ledger Navy in dark mode) would leave filled buttons and the active nav item without a
+    // visible edge; index.css gives them one in --primary-text while this flag is set
+    // (WCAG 1.4.11).
+    root.toggleAttribute('data-pale-primary', contrastRatio(primary, surface) < 3)
   }, [isSchoolPortal, citu, theme])
 
   const showToast = (msg, kind = 'success') => {
@@ -176,8 +181,53 @@ export function StoreProvider({ children }) {
     else toast.success(msg)
   }
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  // Switches light and dark mode. The new theme spreads over the old one in a growing
+  // circle, centred on the button that was pressed (event is that button's click; the
+  // command menu passes none, so the circle starts from the middle of the screen). It uses
+  // the browser's View Transitions: a picture of the page before, the live page after, and
+  // a clip-path circle on the after. Browsers without them switch at once, as before.
+  // With reduced motion, the two themes cross-fade instead, the browser's default.
+  const toggleTheme = (event) => {
+    const flip = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+    if (!document.startViewTransition) {
+      flip()
+      return
+    }
+
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const rect = event?.currentTarget?.getBoundingClientRect?.()
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
+    const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
+    // Far enough to reach the corner of the screen furthest from the button.
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    )
+
+    const root = document.documentElement
+    // index.css reads this: it stops every CSS transition while the theme changes, so
+    // buttons do not fade on their own inside the circle, and on 'reveal' it turns off the
+    // browser's cross-fade so only the circle shows.
+    root.dataset.themeSwitch = reduce ? 'fade' : 'reveal'
+    const transition = document.startViewTransition(() => flushSync(flip))
+    transition.finished.finally(() => delete root.dataset.themeSwitch)
+    if (reduce) return
+
+    transition.ready.then(() => {
+      root.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${radius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 650,
+          easing: 'cubic-bezier(0.7, 0, 0.2, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      )
+    })
   }
 
   const navigate = (screen, params = {}) => {
@@ -212,6 +262,8 @@ export function StoreProvider({ children }) {
     navigate(extra.targetScreen || role.homeScreen, extra.targetParams || {})
   }
 
+  // Signing out lands on "You're signed out", which confirms it and offers to sign in
+  // again, instead of dropping the person back on a blank sign-in form.
   const signOut = (portal = activeRole?.portal || 'school') => {
     setSession({
       roleId: null,
@@ -219,7 +271,7 @@ export function StoreProvider({ children }) {
       who: '',
       email: '',
     })
-    navigate('sign-in', { portal })
+    navigate('signed-out', { portal })
   }
 
   const setPortalPreview = (portal) => {
