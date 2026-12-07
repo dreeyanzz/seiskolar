@@ -19,7 +19,24 @@
 // forms under it cross-fade and the portal's colour fades from one to the other. The keyframes and transitions are the pf- rules in
 // src/index.css.
 import React, { useEffect, useRef, useState } from 'react'
+import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useScroll,
+  useSpring,
+} from 'framer-motion'
 import { cn } from 'cn'
+import {
+  SPRING_GENTLE,
+  SPRING_SNAPPY,
+  VIEWPORT_ONCE,
+  disclosureVariants,
+  fadeUpVariants,
+  heroContainerVariants,
+  staggerContainerVariants,
+} from '../lib/motion.ts'
 import {
   AlertCircle,
   Archive,
@@ -30,6 +47,7 @@ import {
   Banknote,
   BookOpen,
   Building2,
+  ChevronDown,
   FileCheck,
   GraduationCap,
   Inbox,
@@ -37,6 +55,8 @@ import {
   Landmark,
   LogOut,
   Moon,
+  Pause,
+  Play,
   School,
   Settings,
   ShieldAlert,
@@ -695,8 +715,8 @@ const DOST_MARKS = [
   { id: 'ncr', label: 'DOST-NCR', sub: 'Bicutan', variant: 'region' as const },
   {
     id: 'hei',
-    label: 'CIT-U & HEIs',
-    sub: 'Partner schools',
+    label: 'CIT-U & Partner Universities',
+    sub: 'Higher education institutions',
     variant: 'school' as const,
   },
 ]
@@ -740,10 +760,9 @@ function focusHomeSection(id: string) {
   section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
 }
 
-// A link to a part of the homepage. It scrolls within the page and leaves the address
-// as it is: it used to write ?section= into the address, and a reload then sent the
-// visitor back down to that section, which the team did not want (6 December 2026).
-// The homepage now always opens at its top.
+// A link to a part of the homepage. Normal clicks scroll smoothly without rewriting the
+// hash; middle-click or copying the link preserves `#/home?section=<id>` so shared links
+// and new tabs open directly at that section.
 function HomeSectionLink({
   section,
   ...props
@@ -751,7 +770,7 @@ function HomeSectionLink({
   return (
     <a
       {...props}
-      href="#/home"
+      href={`#/home?section=${section}`}
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -761,20 +780,21 @@ function HomeSectionLink({
   )
 }
 
-// The photos behind the hero, in the order they show.
-const HOME_PHOTOS = [photoTablet, photoLaptops, photoRobotics]
+// The photos behind the hero (photoLaptops is reserved for the closing CTA banner so the
+// two bands never repeat the same image).
+const HOME_PHOTOS = [photoTablet, photoRobotics]
 
-// The hero's photos, after sei.dost.gov.ph: each shows for six seconds, then the next fades
-// in over it. They are decoration (empty alt text) under a frosted blue glass
-// (portal-home.css). With reduced motion the first photo stays. The team asked
-// (6 December 2026) for no pause button; WCAG 2.2.2 asks that moving content running for
-// more than five seconds can be paused, so the slow fade and reduced motion are what is
-// left of that.
+// Hero background photography with a subtle 44x44px Pause/Play toggle (WCAG 2.2.2) so
+// visitors can stop automatic crossfades at any time. With reduced motion, the first photo
+// stays still and no toggle is shown.
 function HomePhotos() {
   const [shown, setShown] = useState(0)
-  const [still] = useState(
+  const [reducedMotion] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  const [paused, setPaused] = useState(false)
+  const still = reducedMotion || paused
+
   useEffect(() => {
     if (still) return
     const timer = window.setInterval(
@@ -785,189 +805,122 @@ function HomePhotos() {
   }, [still])
 
   return (
-    <div className="portal-home__photos" aria-hidden="true">
-      {HOME_PHOTOS.map((src, i) => (
-        <img
-          key={src}
-          src={src}
-          alt=""
-          decoding="async"
-          data-active={i === shown ? '' : undefined}
-          // The photo before the current one keeps its slow zoom while it is covered, so
-          // it never jumps as it goes (see "Depth" in portal-home.css). On the first
-          // load that is the last photo, which is not showing yet, so it does no harm.
-          data-leaving={
-            i === (shown + HOME_PHOTOS.length - 1) % HOME_PHOTOS.length ? '' : undefined
-          }
-        />
-      ))}
-    </div>
+    <>
+      <div className="portal-home__photos" aria-hidden="true">
+        {HOME_PHOTOS.map((src, i) => (
+          <img
+            key={src}
+            src={src}
+            alt=""
+            decoding="async"
+            data-active={i === shown ? '' : undefined}
+            data-leaving={
+              !still && i === (shown + HOME_PHOTOS.length - 1) % HOME_PHOTOS.length
+                ? ''
+                : undefined
+            }
+          />
+        ))}
+      </div>
+      {!reducedMotion && (
+        <button
+          type="button"
+          className="portal-home__photo-toggle"
+          aria-label={paused ? 'Play background photos' : 'Pause background photos'}
+          aria-pressed={paused}
+          onClick={() => setPaused((p) => !p)}
+        >
+          {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+        </button>
+      )}
+    </>
   )
 }
 
-// The homepage's own scrollbar, in place of the browser's (the team asked for a custom one
-// that hides itself, 6 December 2026): a slim thumb floating over the right edge, so the
-// hero's photos and the footer reach the edge of the window. It shows while the page
-// scrolls, while a mouse is within 24px of the right edge, and while it is dragged, and
-// fades out a second after. Dragging the thumb scrolls the page; a press on the track
-// above or below it scrolls by most of a screen. The wheel, the keyboard and touch scroll
-// as before, and screen readers never meet it (aria-hidden). Other screens keep the
-// browser's scrollbar: the html class that hides it is removed when the homepage closes.
-function HomeScrollbar() {
-  const barRef = useRef<HTMLDivElement>(null)
-  const thumbRef = useRef<HTMLDivElement>(null)
+// Plain-language explanations for the eight SRS FR-CHK-004 return reasons, shown inside
+// a progressive disclosure so scholars know what each status means without cluttering the
+// main flow.
+const RETURN_REASON_DETAILS: Record<string, string> = {
+  Illegible: 'The scan or photo is blurry, cropped, or too dark to read.',
+  'Wrong document': 'A different file was uploaded instead of the required form.',
+  Incomplete: 'One or more pages, signatures, or required fields are missing.',
+  'Wrong term': 'The document belongs to a different academic year or semester.',
+  'Not certified': 'The copy lacks the registrar’s official seal or signature.',
+  "Details don't match": 'Names, units, or grades differ from the scholar’s entered record.',
+  Superseded: 'A newer version of this document replaces an older upload.',
+  Other: 'Another issue applies; the checker includes a short written note.',
+}
 
-  useEffect(() => {
-    const bar = barRef.current
-    const thumb = thumbRef.current
-    if (!bar || !thumb) return
-    const root = document.documentElement
-    root.classList.add('home-scrollbar')
+const DEMO_ACCOUNTS = [
+  { role: 'scholar', label: 'Scholar · Bea Santiago' },
+  { role: 'coordinator', label: 'Coordinator · Ruel Mendoza' },
+  { role: 'regional', label: 'Regional · Ana Villareal' },
+  { role: 'central', label: 'Central · Paolo Reyes' },
+  { role: 'admin', label: 'Admin · Lara Domingo' },
+] as const
 
-    let near = false
-    let dragging = false
-    let hideTimer = 0
-    const show = () => {
-      bar.setAttribute('data-visible', '')
-      window.clearTimeout(hideTimer)
-      if (near || dragging) return
-      hideTimer = window.setTimeout(() => bar.removeAttribute('data-visible'), 1000)
-    }
-
-    // The thumb's length is the share of the page in view; its place, how far down it is.
-    let frame = 0
-    const place = () => {
-      frame = 0
-      const view = window.innerHeight
-      const room = root.scrollHeight - view
-      bar.style.display = room > 0 ? '' : 'none'
-      if (room <= 0) return
-      const size = Math.max(40, (view * view) / root.scrollHeight)
-      thumb.style.height = `${size}px`
-      thumb.style.translate = `0 ${(window.scrollY / room) * (view - size)}px`
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(place)
-    }
-    place()
-
-    const onScroll = () => {
-      schedule()
-      show()
-    }
-    const onPointerMove = (event: PointerEvent) => {
-      const wasNear = near
-      near = event.pointerType === 'mouse' && event.clientX >= window.innerWidth - 24
-      if (near || wasNear) show()
-    }
-    const onLeave = () => {
-      near = false
-      show()
-    }
-
-    let startY = 0
-    let startScroll = 0
-    const onThumbDown = (event: PointerEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-      dragging = true
-      startY = event.clientY
-      startScroll = window.scrollY
-      thumb.setPointerCapture(event.pointerId)
-      bar.setAttribute('data-dragging', '')
-      show()
-    }
-    const onThumbMove = (event: PointerEvent) => {
-      if (!dragging) return
-      const view = window.innerHeight
-      const room = root.scrollHeight - view
-      const travel = view - thumb.offsetHeight
-      window.scrollTo(0, startScroll + ((event.clientY - startY) * room) / travel)
-    }
-    const onThumbUp = () => {
-      dragging = false
-      bar.removeAttribute('data-dragging')
-      show()
-    }
-    const onTrackDown = (event: PointerEvent) => {
-      if (event.target !== bar) return
-      const up = event.clientY < thumb.getBoundingClientRect().top
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      window.scrollBy({
-        top: (up ? -0.9 : 0.9) * window.innerHeight,
-        behavior: reduce ? 'auto' : 'smooth',
-      })
-    }
-
-    // The page grows as its images load, and the window can be resized.
-    const observer = new ResizeObserver(schedule)
-    observer.observe(document.body)
-    window.addEventListener('resize', schedule)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
-    root.addEventListener('mouseleave', onLeave)
-    thumb.addEventListener('pointerdown', onThumbDown)
-    thumb.addEventListener('pointermove', onThumbMove)
-    thumb.addEventListener('pointerup', onThumbUp)
-    thumb.addEventListener('pointercancel', onThumbUp)
-    bar.addEventListener('pointerdown', onTrackDown)
-    return () => {
-      root.classList.remove('home-scrollbar')
-      window.clearTimeout(hideTimer)
-      cancelAnimationFrame(frame)
-      observer.disconnect()
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('pointermove', onPointerMove)
-      root.removeEventListener('mouseleave', onLeave)
-      thumb.removeEventListener('pointerdown', onThumbDown)
-      thumb.removeEventListener('pointermove', onThumbMove)
-      thumb.removeEventListener('pointerup', onThumbUp)
-      thumb.removeEventListener('pointercancel', onThumbUp)
-      bar.removeEventListener('pointerdown', onTrackDown)
-    }
-  }, [])
-
+function HomeProgressBar() {
+  const { scrollYProgress } = useScroll()
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 32,
+    restDelta: 0.001,
+  })
   return (
-    <div ref={barRef} className="portal-home__scrollbar" aria-hidden="true">
-      <div ref={thumbRef} className="portal-home__scrollbar-thumb" />
-    </div>
+    <motion.div
+      className="portal-home__progress"
+      style={{ scaleX }}
+      aria-hidden="true"
+    />
   )
 }
 
-// The foot of the homepage, after sei.dost.gov.ph's: a closing line over a photo under the
-// same blue glass as the hero, then a dark panel whose top rises in one wide curve over the
-// photo, with the page's links. The closing banner says where to sign in, plainly (the team
-// found the earlier slogan and four-word tagline read as machine-written, 6 December 2026).
-// The footer keeps what the old one-line footer said (who made the prototype, and that its
-// data stays in this browser) and says plainly that this is not an official DOST-SEI
-// website, since the homepage now looks so much like one.
+// The foot of the homepage: a closing two-portal banner over a distinct photo under the
+// same blue glass as the hero, then a dark panel whose top rises in one wide curve over
+// the photo, with site links and a clearly separated prototype role switcher.
 function HomeFooter() {
+  const { signInAsRole } = useStore()
+  const [demoOpen, setDemoOpen] = useState(false)
+
   return (
     <footer className="portal-home__footer">
       <div className="portal-home__closing">
         <div className="portal-home__closing-photo" aria-hidden="true">
           <img src={photoLaptops} alt="" decoding="async" loading="lazy" />
         </div>
-        <h2 data-reveal="">
-          Sign in to <span className="portal-home__emph">SEIskolar</span>
-        </h2>
-        <p
-          className="portal-home__closing-note"
-          data-reveal=""
-          style={{ '--d': 2 } as React.CSSProperties}
+        <motion.div
+          variants={staggerContainerVariants}
+          initial="hidden"
+          whileInView="visible"
+          viewport={VIEWPORT_ONCE}
         >
-          Use your SEIskolar account, or choose one of the demo accounts on the sign-in
-          page.
-        </p>
-        <a
-          className="portal-home__entry"
-          href="#/sign-in"
-          data-reveal=""
-          style={{ '--d': 3 } as React.CSSProperties}
-        >
-          Sign in <ArrowRight aria-hidden="true" />
-        </a>
+          <motion.h2 variants={fadeUpVariants}>
+            Sign in to <span className="portal-home__emph">SEIskolar</span>
+          </motion.h2>
+          <motion.p className="portal-home__closing-note" variants={fadeUpVariants}>
+            Choose your university’s School portal or the DOST console to continue.
+          </motion.p>
+          <motion.div className="portal-home__hero-actions" variants={fadeUpVariants}>
+            <motion.a
+              className="portal-home__entry portal-home__entry--lg"
+              href="#/sign-in?portal=school"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={SPRING_SNAPPY}
+            >
+              School portal <ArrowRight aria-hidden="true" />
+            </motion.a>
+            <motion.a
+              className="portal-home__entry-secondary"
+              href="#/sign-in?portal=console"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={SPRING_SNAPPY}
+            >
+              DOST console <ArrowRight aria-hidden="true" />
+            </motion.a>
+          </motion.div>
+        </motion.div>
       </div>
 
       <div className="portal-home__footer-info">
@@ -987,7 +940,7 @@ function HomeFooter() {
           </p>
           <p>
             This is not an official DOST-SEI website. All names and figures are fictional,
-            and demo data is saved only in your browser.
+            and prototype data is saved only in your browser.
           </p>
         </div>
 
@@ -1024,6 +977,50 @@ function HomeFooter() {
             </li>
           </ul>
         </div>
+
+        <div className="portal-home__demo-bar">
+          <button
+            type="button"
+            className="portal-home__demo-toggle"
+            aria-expanded={demoOpen}
+            aria-controls="prototype-demo-list"
+            onClick={() => setDemoOpen((open) => !open)}
+          >
+            <span>Prototype quick sign-in</span>
+            <ChevronDown
+              aria-hidden="true"
+              style={{ transform: demoOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+            />
+          </button>
+          <AnimatePresence initial={false}>
+            {demoOpen && (
+              <motion.div
+                id="prototype-demo-list"
+                key="demo-list"
+                variants={disclosureVariants}
+                initial="collapsed"
+                animate="expanded"
+                exit="collapsed"
+                className="overflow-hidden"
+              >
+                <div className="portal-home__demo-list">
+                  {DEMO_ACCOUNTS.map(({ role, label }) => (
+                    <motion.button
+                      key={role}
+                      type="button"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
+                      transition={SPRING_SNAPPY}
+                      onClick={() => signInAsRole(role)}
+                    >
+                      {label} <ArrowRight aria-hidden="true" />
+                    </motion.button>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
     </footer>
   )
@@ -1031,16 +1028,17 @@ function HomeFooter() {
 
 function PublicLayout({
   isHome = false,
+  activeSection = '',
   children,
 }: {
   isHome?: boolean
+  activeSection?: string
   children: React.ReactNode
 }) {
   const { theme, toggleTheme } = useStore()
+  const [scrolled, setScrolled] = useState(false)
 
-  // The hero's photos reach up behind the header, so the two read as one panel, as on
-  // sei.dost.gov.ph. portal-home.css needs the header's height for that, and it changes
-  // when the header's links wrap to a second row on phones.
+  // The hero's photos reach up behind the header, so the two read as one panel.
   const headerRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const header = headerRef.current
@@ -1056,128 +1054,107 @@ function PublicLayout({
     return () => observer.disconnect()
   }, [])
 
-  return (
-    <div className={isHome ? 'portal-home' : 'portal-home portal-home--signin'}>
-      <div className="portal-home__frame">
-        {/* The reading progress along the top of the window (portal-home.css). */}
-        {isHome && <div className="portal-home__progress" aria-hidden="true" />}
-        {isHome && <HomeScrollbar />}
+  // Reliable sticky-header backdrop state for all browsers (including those without
+  // CSS scroll-driven animations).
+  useEffect(() => {
+    if (!isHome) return
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [isHome])
 
-        <header ref={headerRef} className="portal-home__header">
-          <a className="portal-home__brand" href="#/home" aria-label="SEIskolar homepage">
-            <span className="portal-home__brand-tile">
-              <span className="portal-home__brand-crop">
-                <img src={dostLogo} alt="" width="447" height="447" />
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={isHome ? 'portal-home' : 'portal-home portal-home--signin'}>
+        <div className="portal-home__frame">
+          {isHome && <HomeProgressBar />}
+
+          <header
+            ref={headerRef}
+            className="portal-home__header"
+            data-scrolled={isHome && scrolled ? '' : undefined}
+          >
+            <a className="portal-home__brand" href="#/home" aria-label="SEIskolar homepage">
+              <span className="portal-home__brand-tile">
+                <span className="portal-home__brand-crop">
+                  <img src={dostLogo} alt="" width="447" height="447" />
+                </span>
               </span>
-            </span>
-            <span>SEIskolar</span>
-          </a>
+              <span>SEIskolar</span>
+            </a>
 
-          {isHome && (
-            <nav aria-label="Homepage sections" className="portal-home__nav">
-              {HOME_SECTIONS.map(({ id, label }) => (
-                <HomeSectionLink key={id} section={id}>
-                  {label}
-                </HomeSectionLink>
-              ))}
-            </nav>
-          )}
-
-          <div className="portal-home__controls">
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Toggle theme"
-              aria-pressed={theme === 'dark'}
-              onClick={toggleTheme}
-              className="portal-home__theme"
-            >
-              {theme === 'dark' ? (
-                <Sun className="size-4" />
-              ) : (
-                <Moon className="size-4" />
-              )}
-            </Button>
-            {isHome ? (
-              <a className="portal-home__entry" href="#/sign-in">
-                Sign in <ArrowRight aria-hidden="true" />
-              </a>
-            ) : (
-              <a
-                className="portal-home__back"
-                href="#/home"
-                aria-label="Back to homepage"
-              >
-                <ArrowLeft aria-hidden="true" />
-                <span>Back to homepage</span>
-              </a>
+            {isHome && (
+              <LayoutGroup id="home-nav">
+                <nav aria-label="Homepage sections" className="portal-home__nav">
+                  {HOME_SECTIONS.map(({ id, label }) => {
+                    const isActive = activeSection === id
+                    return (
+                      <HomeSectionLink
+                        key={id}
+                        section={id}
+                        aria-current={isActive ? 'location' : undefined}
+                      >
+                        <span>{label}</span>
+                        {isActive && (
+                          <motion.span
+                            layoutId="home-nav-indicator"
+                            className="portal-home__nav-indicator"
+                            transition={SPRING_SNAPPY}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </HomeSectionLink>
+                    )
+                  })}
+                </nav>
+              </LayoutGroup>
             )}
-          </div>
-        </header>
 
-        <main>{children}</main>
+            <div className="portal-home__controls">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Toggle theme"
+                aria-pressed={theme === 'dark'}
+                onClick={toggleTheme}
+                className="portal-home__theme"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="size-4" />
+                ) : (
+                  <Moon className="size-4" />
+                )}
+              </Button>
+              {isHome ? (
+                <motion.a
+                  className="portal-home__entry"
+                  href="#/sign-in"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                >
+                  Sign in <ArrowRight aria-hidden="true" />
+                </motion.a>
+              ) : (
+                <a
+                  className="portal-home__back"
+                  href="#/home"
+                  aria-label="Back to homepage"
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  <span>Back to homepage</span>
+                </a>
+              )}
+            </div>
+          </header>
 
-        {isHome && <HomeFooter />}
+          <main>{children}</main>
+
+          {isHome && <HomeFooter />}
+        </div>
       </div>
-    </div>
-  )
-}
-
-// The loading screen before the homepage, after the loader on DOST-SEI's own site,
-// sei.dost.gov.ph, which the team sent as a screen recording (6 December 2026): an
-// emblem, a two-line statement and a line of small spaced capitals, centred, with one
-// soft, slanted band of light crossing them from left to right. Only what the band
-// passes over shows, brightest at its centre, so the words are never all visible at
-// once. Then the screen fades and the page shows through. Ours keeps the project's own
-// content: the DOST emblem, the name SEIskolar, and who it is for. (It first showed a
-// slogan and a four-word tagline, which the team found read as machine-written,
-// 6 December 2026.)
-// sei's loader is near-black in either theme; ours takes the page colour of the theme
-// the visitor is in, light or dark. pf-intro in index.css holds the band and the timing
-// (about 4.7s; a plain 2.6s fade with reduced motion). It plays once per page load, and
-// only when the page opens on the homepage (#/ or #/home): coming back to the homepage
-// from sign-in does not replay it.
-let homeIntroPending = /^#?\/?(home)?(\?|$)/.test(window.location.hash)
-
-function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="pf-intro fixed inset-0 z-100 grid place-items-center bg-background px-6"
-      // The screen's own animation is its fade-out; the sweep's events bubble up from
-      // the child and are skipped.
-      onAnimationStart={(e) => {
-        if (e.target === e.currentTarget) onLeave()
-      }}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) onDone()
-      }}
-    >
-      {/* bg-background gives the logo's blend a backdrop: the band's mask makes this
-          box its own layer, and without a colour in it the blend would have nothing
-          to blend with. */}
-      <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
-        {/* The logo file has a white background, not a transparent one. In light mode
-            multiply drops the white into the page. In dark mode the logo is inverted
-            (black turns white, white turns black; the hue turn keeps the blue blue) and
-            screen drops the black, so the emblem shows white and blue on the dark page
-            instead of on a white tile. The crop frames the emblem and the DOST
-            lettering. */}
-        <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
-          <img
-            src={dostLogo}
-            alt=""
-            className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
-          />
-        </span>
-        <p className="text-xl leading-snug font-bold text-foreground sm:text-2xl">
-          SEIskolar
-        </p>
-        <p className="text-[0.6875rem] font-medium tracking-[0.22em] text-muted-foreground uppercase">
-          For DOST-SEI undergraduate scholars
-        </p>
-      </div>
-    </div>
+    </MotionConfig>
   )
 }
 
@@ -1314,62 +1291,133 @@ const HOME_LIMITS = [
   },
 ] as const
 
+// The loading screen before the homepage, after the loader on DOST-SEI's own site,
+// sei.dost.gov.ph, which the team sent as a screen recording (6 December 2026): an
+// emblem, a two-line statement and a line of small spaced capitals, centred, with one
+// soft, slanted band of light crossing them from left to right. Plays once per page load
+// on the homepage (#/ or #/home); coming back from sign-in does not replay it.
+let homeIntroPending = /^#?\/?(home)?(\?|$)/.test(window.location.hash)
+
+function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pf-intro fixed inset-0 z-100 grid place-items-center bg-background px-6"
+      onAnimationStart={(e) => {
+        if (e.target === e.currentTarget) onLeave()
+      }}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onDone()
+      }}
+    >
+      <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
+        <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
+          <img
+            src={dostLogo}
+            alt=""
+            className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
+          />
+        </span>
+        <p className="text-xl leading-snug font-bold text-foreground sm:text-2xl">
+          SEIskolar
+        </p>
+        <p className="text-[0.6875rem] font-medium tracking-[0.22em] text-muted-foreground uppercase">
+          For DOST-SEI undergraduate scholars
+        </p>
+      </div>
+    </div>
+  )
+}
+
 export function HomepageScreen() {
-  const { data, route, signInAsRole } = useStore()
+  const { data, route } = useStore()
   const totalScholars = data.schools.reduce((sum, s) => sum + (s.scholarsCount || 0), 0)
   const activeSchools = data.schools.filter((s) => s.scholarsCount > 0).length
   const stats = [
-    { value: totalScholars, label: 'scholars in the demo' },
-    { value: activeSchools, label: 'partner schools' },
+    { value: totalScholars, label: 'undergraduate scholars' },
+    { value: activeSchools, label: 'partner universities' },
     { value: data.regions.length, label: 'DOST Regional Offices' },
   ]
-  // While the loading screen plays, the homepage under it is inert, so a Tab press cannot
-  // land on a link nobody can see yet. 'leaving' is the loading screen's fade-out: the
-  // homepage starts showing through it then.
   const [phase, setPhase] = useState<'intro' | 'leaving' | 'done'>(
     homeIntroPending ? 'intro' : 'done',
   )
   useEffect(() => {
     homeIntroPending = false
   }, [])
-
-  // The homepage opens at its top, and again once the loading screen is gone. An
-  // address still carrying ?section= (section links used to write it) is cleaned, so a
-  // reload does not send the visitor down the page.
   const ready = phase === 'done'
-  const staleSection = Boolean(route.params.section)
-  useEffect(() => {
-    if (staleSection) window.history.replaceState(null, '', '#/home')
-    window.scrollTo(0, 0)
-  }, [ready, staleSection])
+  const [activeSection, setActiveSection] = useState<string>(HOME_SECTIONS[0].id)
+  const [reasonsOpen, setReasonsOpen] = useState(false)
 
-  // Scroll reveal, after DOST-SEI's sei.dost.gov.ph: each [data-reveal] block shows when
-  // a fifth of it is on screen, and resets once it has wholly left the screen, so it plays
-  // again every time it scrolls back in, from above or below. It used to play only the
-  // first time, and the team found the page static after one scroll (6 December 2026).
-  // A block resets only when it is fully off screen, so nothing in view ever blinks out.
-  // portal-home.css holds the look (a block fades in and rises a little); --d staggers
-  // blocks that show together. Nothing is watched until the loading screen starts to
-  // fade, so the hero shows as it clears.
+  const targetSection = route.params.section
+  useEffect(() => {
+    if (!ready) return
+    if (targetSection) {
+      focusHomeSection(targetSection)
+      return
+    }
+    window.scrollTo(0, 0)
+  }, [ready, targetSection])
+
+  // Track which top-level section is in view so the sticky nav glides its layoutId underline.
+  useEffect(() => {
+    const ids = HOME_SECTIONS.map((s) => s.id)
+    const nodes = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el))
+    if (!nodes.length) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
+        if (visible[0]?.target.id) setActiveSection(visible[0].target.id)
+      },
+      { rootMargin: '-20% 0px -55% 0px', threshold: [0, 0.25, 0.5] },
+    )
+    nodes.forEach((node) => observer.observe(node))
+    return () => observer.disconnect()
+  }, [])
+
+  // Mark CSS-animated elements (status dots, strikethroughs, counters, top rules) once
+  // they enter or pass above the viewport.
   const pageRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (phase === 'intro') return
+    const nodes = Array.from(
+      pageRef.current?.querySelectorAll<HTMLElement>('[data-css-reveal]') ?? [],
+    )
+    const pending = new Set(nodes)
+    const show = (el: Element) => {
+      el.setAttribute('data-shown', '')
+      pending.delete(el as HTMLElement)
+      observer.unobserve(el)
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.intersectionRatio >= 0.2) entry.target.setAttribute('data-shown', '')
-          else if (!entry.isIntersecting) entry.target.removeAttribute('data-shown')
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+            show(entry.target)
+          }
         }
       },
-      { threshold: [0, 0.2] },
+      { threshold: 0 },
     )
-    pageRef.current
-      ?.querySelectorAll('[data-reveal]')
-      .forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [phase])
+    nodes.forEach((el) => observer.observe(el))
+    const sweep = () => {
+      for (const el of pending) {
+        if (el.getBoundingClientRect().top < window.innerHeight) show(el)
+      }
+      if (pending.size === 0) window.removeEventListener('scroll', sweep)
+    }
+    sweep()
+    window.addEventListener('scroll', sweep, { passive: true })
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', sweep)
+    }
+  }, [])
 
-  const delay = (d: number) => ({ '--d': d }) as React.CSSProperties
+  const schoolRoles = HOME_ROLES.filter((r) => r.portal === 'School portal')
+  const consoleRoles = HOME_ROLES.filter((r) => r.portal === 'DOST console')
 
   return (
     <>
@@ -1377,235 +1425,450 @@ export function HomepageScreen() {
         <HomeIntro onLeave={() => setPhase('leaving')} onDone={() => setPhase('done')} />
       )}
       <div ref={pageRef} inert={!ready} data-phase={phase}>
-        <PublicLayout isHome>
+        <PublicLayout isHome activeSection={activeSection}>
           <section
             id="ledger-overview"
             className="portal-home__hero"
             aria-labelledby="portal-home-title"
             tabIndex={-1}
           >
-            <h1 id="portal-home-title" data-reveal="">
-              Submit and track your{' '}
-              <span className="portal-home__emph">scholarship requirements</span>
-            </h1>
-            <p className="portal-home__intro" data-reveal="" style={delay(3)}>
-              SEIskolar is the online filing system for DOST-SEI undergraduate scholars.
-              Upload your Periodic Report each term, see when the DOST Regional Office has
-              reviewed it, and follow the release of your stipend and tuition.
-            </p>
-            <HomeSectionLink
-              section="workflow-steps"
-              className="portal-home__learn"
-              data-reveal=""
-              style={delay(4)}
+            <motion.div
+              className="portal-home__hero-inner"
+              variants={heroContainerVariants}
+              initial="hidden"
+              animate={phase === 'intro' ? 'hidden' : 'visible'}
             >
-              See how it works <ArrowDown aria-hidden="true" />
-            </HomeSectionLink>
-            <HomePhotos />
-          </section>
+              <div className="portal-home__hero-main">
+                <motion.h1 id="portal-home-title" variants={fadeUpVariants}>
+                  Submit and track your{' '}
+                  <span className="portal-home__emph">scholarship requirements</span>
+                </motion.h1>
+                <motion.p className="portal-home__intro" variants={fadeUpVariants}>
+                  SEIskolar is the online filing and benefits portal for DOST-SEI undergraduate
+                  scholars, School Coordinators, and DOST offices. Upload your Periodic Report
+                  each term, track verification, and follow stipend and tuition releases.
+                </motion.p>
+                <motion.div className="portal-home__hero-actions" variants={fadeUpVariants}>
+                  <motion.a
+                    className="portal-home__entry portal-home__entry--lg"
+                    href="#/sign-in?portal=school"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={SPRING_SNAPPY}
+                  >
+                    School portal <ArrowRight aria-hidden="true" />
+                  </motion.a>
+                  <motion.a
+                    className="portal-home__entry-secondary"
+                    href="#/sign-in?portal=console"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={SPRING_SNAPPY}
+                  >
+                    DOST console <ArrowRight aria-hidden="true" />
+                  </motion.a>
+                </motion.div>
+              </div>
 
-          <section
-            id="workflow-steps"
-            aria-labelledby="workflow-title"
-            tabIndex={-1}
-            className="portal-home__workflow"
+              <div className="portal-home__hero-foot">
+                <motion.p className="portal-home__portal-hint" variants={fadeUpVariants}>
+                  Scholars &amp; School Coordinators use the School portal · DOST staff use the
+                  DOST console
+                </motion.p>
+                <motion.div variants={fadeUpVariants}>
+                  <HomeSectionLink
+                    section="workflow-steps"
+                    className="portal-home__learn-link"
+                  >
+                    See how it works <ArrowDown aria-hidden="true" />
+                  </HomeSectionLink>
+                </motion.div>
+              </div>
+            </motion.div>
+          <HomePhotos />
+        </section>
+
+        <section
+          id="workflow-steps"
+          aria-labelledby="workflow-title"
+          tabIndex={-1}
+          className="portal-home__workflow"
+        >
+          <motion.div
+            className="portal-home__workflow-intro"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
           >
-            <div className="portal-home__workflow-intro">
-              <h2 id="workflow-title" data-reveal="">
-                How it works
-              </h2>
-              <p data-reveal="" style={delay(2)}>
-                Every term follows the same steps. Once all your mandatory documents are
-                verified, you are cleared, and the Regional Office can include you in a
-                release batch.
-              </p>
-            </div>
-            <ul className="portal-home__workflow-list">
-              {WORKFLOW.map(({ icon: Icon, title, detail }, i) => (
-                <li key={title} data-reveal="" style={delay(i + 1)}>
-                  <span className="portal-home__workflow-icon">
-                    <Icon aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section aria-labelledby="status-title" className="portal-home__status">
-            <div className="portal-home__section-head">
-              <h2 id="status-title" data-reveal="">
-                Document status
-              </h2>
-              <p data-reveal="" style={delay(2)}>
-                Each requirement you submit has one of five statuses, and it changes as
-                the Regional Office reviews your file.
-              </p>
-            </div>
-            <ol className="portal-home__states" data-reveal="">
-              {FILING_STATES.map(({ id, label, detail }, i) => (
-                <li key={id} data-state={id} style={{ '--s': i } as React.CSSProperties}>
-                  <span className="portal-home__state-dot" aria-hidden="true" />
-                  <p>{label}</p>
-                  <span>{detail}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="portal-home__status-notes">
-              <div data-reveal="">
-                <h3>Reasons for returning a document</h3>
-                <p>
-                  The checker chooses one of these eight reasons. When the reason is
-                  “Other”, they also write a short explanation.
-                </p>
-                <ul className="portal-home__reasons">
-                  {RETURN_REASONS.map((reason) => (
-                    <li key={reason}>{reason}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="portal-home__deadline" data-reveal="" style={delay(1)}>
-                <h3>Missed the deadline?</h3>
-                <p>
-                  You can still submit. Nothing is forfeited, and any amount due to you is
-                  released in a later batch.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section aria-labelledby="why-title" className="portal-home__why">
-            <div className="portal-home__section-head">
-              <h2 id="why-title" data-reveal="">
-                Replacing the shared folders
-              </h2>
-              <p data-reveal="" style={delay(2)}>
-                Periodic Reports used to be submitted through shared Google Drive folders.
-                SEIskolar keeps the same documents, but only the people who need them can
-                open them.
-              </p>
-            </div>
-            <ul className="portal-home__changes">
-              {HOME_CHANGES.map(({ icon: Icon, title, before, now }, i) => (
-                <li key={title} data-reveal="" style={delay(i)}>
-                  <span className="portal-home__change-icon">
-                    <Icon aria-hidden="true" />
-                  </span>
+            <motion.h2 id="workflow-title" variants={fadeUpVariants}>
+              How it works
+            </motion.h2>
+            <motion.p variants={fadeUpVariants}>
+              Every term follows the same steps. Once all your mandatory documents are
+              verified, you are cleared, and the Regional Office can include you in a
+              release batch.
+            </motion.p>
+          </motion.div>
+          <motion.ul
+            className="portal-home__workflow-list"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            {WORKFLOW.map(({ icon: Icon, title, detail }) => (
+              <motion.li key={title} variants={fadeUpVariants} data-css-reveal="">
+                <span className="portal-home__workflow-icon">
+                  <Icon aria-hidden="true" />
+                </span>
+                <div>
                   <h3>{title}</h3>
-                  <p className="portal-home__before">
-                    <span>Before</span>
-                    <s>{before}</s>
-                  </p>
-                  <p className="portal-home__now">
-                    <span>Now</span>
-                    {now}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section
-            id="who-uses"
-            aria-labelledby="roles-title"
-            tabIndex={-1}
-            className="portal-home__people-section"
-          >
-            <div className="portal-home__section-head">
-              <h2 id="roles-title" data-reveal="">
-                Who uses SEIskolar
-              </h2>
-              <p data-reveal="" style={delay(2)}>
-                There are five roles. Each person signs in to the portal for their role
-                and sees only the records that role is allowed to see.
-              </p>
-            </div>
-            <ul className="portal-home__people">
-              {HOME_ROLES.map(({ icon: Icon, name, role, portal, detail }, i) => (
-                <li key={name} data-reveal="" style={delay(i)}>
-                  <span className="portal-home__person-icon">
-                    <Icon aria-hidden="true" />
-                  </span>
-                  <h3>{name}</h3>
-                  <p
-                    className="portal-home__person-portal"
-                    data-portal={portal === 'School portal' ? 'school' : 'console'}
-                  >
-                    {portal}
-                  </p>
                   <p>{detail}</p>
-                  <button
-                    type="button"
-                    className="portal-home__person-try"
-                    onClick={() => signInAsRole(role)}
-                  >
-                    Open the demo<span className="sr-only"> as the {name}</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+                </div>
+              </motion.li>
+            ))}
+          </motion.ul>
+        </section>
 
-          <section
-            id="dost-network"
-            aria-labelledby="network-title"
-            tabIndex={-1}
-            className="portal-home__network"
+        <section aria-labelledby="status-title" className="portal-home__status">
+          <motion.div
+            className="portal-home__section-head"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
           >
-            <div className="portal-home__network-heading">
-              <h2 id="network-title" data-reveal="">
-                Offices and schools
-              </h2>
-              {/* The figures count up from zero as they show. A screen reader reads the
-                  final figure; the counting digits are drawn by CSS and hidden from it. */}
-              <dl className="portal-home__stats" data-reveal="" style={delay(2)}>
-                {stats.map(({ value, label }) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span className="sr-only">{value.toLocaleString('en-PH')}</span>
-                      <span
-                        aria-hidden="true"
-                        className="portal-home__count"
-                        style={{ '--to': value } as React.CSSProperties}
-                      />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            <ul>
-              {DOST_MARKS.map((mark, i) => (
-                <li key={mark.id} data-reveal="" style={delay(i)}>
-                  <DostNetworkLogo variant={mark.variant} />
-                  <div>
-                    <p>{mark.label}</p>
-                    <span>{mark.sub}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+            <motion.h2 id="status-title" variants={fadeUpVariants}>
+              Document status
+            </motion.h2>
+            <motion.p variants={fadeUpVariants}>
+              Each requirement you submit has one of five statuses, and it changes as the
+              Regional Office reviews your file.
+            </motion.p>
+          </motion.div>
+          <motion.ol
+            className="portal-home__states"
+            data-css-reveal=""
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            {FILING_STATES.map(({ id, label, detail }, i) => (
+              <motion.li
+                key={id}
+                data-state={id}
+                style={{ '--s': i } as React.CSSProperties}
+                variants={fadeUpVariants}
+              >
+                <span className="portal-home__state-dot" aria-hidden="true" />
+                <p>{label}</p>
+                <span>{detail}</span>
+              </motion.li>
+            ))}
+          </motion.ol>
+          <motion.div
+            className="portal-home__status-notes"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            <motion.div variants={fadeUpVariants}>
+              <h3>Reasons for returning a document</h3>
+              <p>
+                When a checker returns a file, they pick one of eight standard reasons.
+                If “Other” is selected, they include a short explanation.
+              </p>
+              <div className="portal-home__reasons-disclosure">
+                <button
+                  type="button"
+                  className="portal-home__reasons-toggle"
+                  aria-expanded={reasonsOpen}
+                  aria-controls="return-reasons-list"
+                  onClick={() => setReasonsOpen((open) => !open)}
+                >
+                  <span>See all {RETURN_REASONS.length} return reasons</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    style={{ transform: reasonsOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+                  />
+                </button>
+                <AnimatePresence initial={false}>
+                  {reasonsOpen && (
+                    <motion.div
+                      id="return-reasons-list"
+                      key="reasons-list"
+                      variants={disclosureVariants}
+                      initial="collapsed"
+                      animate="expanded"
+                      exit="collapsed"
+                      className="overflow-hidden"
+                    >
+                      <dl className="portal-home__reasons-list">
+                        {RETURN_REASONS.map((reason) => (
+                          <div key={reason}>
+                            <dt>{reason}</dt>
+                            <dd>{RETURN_REASON_DETAILS[reason] ?? ''}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+            <motion.div
+              className="portal-home__deadline"
+              variants={fadeUpVariants}
+              whileHover={{ y: -3 }}
+              transition={SPRING_GENTLE}
+            >
+              <h3>Missed the deadline?</h3>
+              <p>
+                You can still submit. Nothing is forfeited, and any amount due to you is
+                released in a later batch.
+              </p>
+            </motion.div>
+          </motion.div>
+        </section>
 
-          <section aria-labelledby="limits-title" className="portal-home__limits">
-            <h2 id="limits-title" data-reveal="">
-              What SEIskolar does not do
-            </h2>
-            <ul>
-              {HOME_LIMITS.map(({ title, detail }, i) => (
-                <li key={title} data-reveal="" style={delay(i)}>
-                  <p>{title}</p>
-                  <span>{detail}</span>
-                </li>
+        <section aria-labelledby="why-title" className="portal-home__why">
+          <motion.div
+            className="portal-home__section-head"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            <motion.h2 id="why-title" variants={fadeUpVariants}>
+              Replacing the shared folders
+            </motion.h2>
+            <motion.p variants={fadeUpVariants}>
+              Periodic Reports used to be submitted through shared Google Drive folders.
+              SEIskolar keeps the same documents, but only the people who need them can
+              open them.
+            </motion.p>
+          </motion.div>
+          <motion.ul
+            className="portal-home__changes"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            {HOME_CHANGES.map(({ icon: Icon, title, before, now }) => (
+              <motion.li
+                key={title}
+                data-css-reveal=""
+                variants={fadeUpVariants}
+                whileHover={{ y: -3 }}
+                transition={SPRING_GENTLE}
+              >
+                <span className="portal-home__change-icon">
+                  <Icon aria-hidden="true" />
+                </span>
+                <h3>{title}</h3>
+                <p className="portal-home__before">
+                  <span>Before</span>
+                  <s>{before}</s>
+                </p>
+                <p className="portal-home__now">
+                  <span>Now</span>
+                  {now}
+                </p>
+              </motion.li>
+            ))}
+          </motion.ul>
+        </section>
+
+        <section
+          id="who-uses"
+          aria-labelledby="roles-title"
+          tabIndex={-1}
+          className="portal-home__people-section"
+        >
+          <motion.div
+            className="portal-home__section-head"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            <motion.h2 id="roles-title" variants={fadeUpVariants}>
+              Who uses SEIskolar
+            </motion.h2>
+            <motion.p variants={fadeUpVariants}>
+              Five roles sign in through two portals, each seeing only the records they
+              are authorized to manage.
+            </motion.p>
+          </motion.div>
+          <div className="portal-home__portal-groups">
+            <motion.div
+              className="portal-home__portal-group"
+              variants={fadeUpVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+            >
+              <div className="portal-home__portal-group-head">
+                <div>
+                  <h3>School portal</h3>
+                  <p>For university scholars and School Coordinators</p>
+                </div>
+                <motion.a
+                  className="portal-home__group-cta"
+                  href="#/sign-in?portal=school"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                >
+                  Sign in <ArrowRight aria-hidden="true" />
+                </motion.a>
+              </div>
+              <motion.ul
+                className="portal-home__people"
+                variants={staggerContainerVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={VIEWPORT_ONCE}
+              >
+                {schoolRoles.map(({ icon: Icon, name, detail }) => (
+                  <motion.li key={name} variants={fadeUpVariants} data-css-reveal="">
+                    <span className="portal-home__person-icon">
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h4>{name}</h4>
+                    <p>{detail}</p>
+                  </motion.li>
+                ))}
+              </motion.ul>
+            </motion.div>
+
+            <motion.div
+              className="portal-home__portal-group"
+              variants={fadeUpVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+            >
+              <div className="portal-home__portal-group-head">
+                <div>
+                  <h3>DOST console</h3>
+                  <p>For DOST Regional, Central, and Admin staff</p>
+                </div>
+                <motion.a
+                  className="portal-home__group-cta"
+                  href="#/sign-in?portal=console"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                >
+                  Sign in <ArrowRight aria-hidden="true" />
+                </motion.a>
+              </div>
+              <motion.ul
+                className="portal-home__people"
+                variants={staggerContainerVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={VIEWPORT_ONCE}
+              >
+                {consoleRoles.map(({ icon: Icon, name, detail }) => (
+                  <motion.li key={name} variants={fadeUpVariants} data-css-reveal="">
+                    <span className="portal-home__person-icon">
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h4>{name}</h4>
+                    <p>{detail}</p>
+                  </motion.li>
+                ))}
+              </motion.ul>
+            </motion.div>
+          </div>
+        </section>
+
+        <section
+          id="dost-network"
+          aria-labelledby="network-title"
+          tabIndex={-1}
+          className="portal-home__network"
+        >
+          <motion.div
+            className="portal-home__network-heading"
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            <motion.h2 id="network-title" variants={fadeUpVariants}>
+              Offices and schools
+            </motion.h2>
+            <motion.dl
+              className="portal-home__stats"
+              data-css-reveal=""
+              variants={fadeUpVariants}
+            >
+              {stats.map(({ value, label }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    <span className="sr-only">{value.toLocaleString('en-PH')}</span>
+                    <span
+                      aria-hidden="true"
+                      className="portal-home__count"
+                      style={{ '--to': value } as React.CSSProperties}
+                    />
+                  </dd>
+                </div>
               ))}
-            </ul>
-          </section>
-        </PublicLayout>
-      </div>
+            </motion.dl>
+          </motion.div>
+          <motion.ul
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            {DOST_MARKS.map((mark) => (
+              <motion.li key={mark.id} variants={fadeUpVariants}>
+                <DostNetworkLogo variant={mark.variant} />
+                <div>
+                  <p>{mark.label}</p>
+                  <span>{mark.sub}</span>
+                </div>
+              </motion.li>
+            ))}
+          </motion.ul>
+        </section>
+
+        <section aria-labelledby="limits-title" className="portal-home__limits">
+          <motion.h2
+            id="limits-title"
+            variants={fadeUpVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            What SEIskolar does not do
+          </motion.h2>
+          <motion.ul
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+          >
+            {HOME_LIMITS.map(({ title, detail }) => (
+              <motion.li key={title} variants={fadeUpVariants} data-css-reveal="">
+                <p>{title}</p>
+                <span>{detail}</span>
+              </motion.li>
+            ))}
+          </motion.ul>
+        </section>
+      </PublicLayout>
+    </div>
     </>
   )
 }
