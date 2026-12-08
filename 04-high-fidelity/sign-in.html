@@ -7,14 +7,19 @@
   Serves swimlane steps S01.1 to S01.4, S08.8, in 02-swimlanes/01-sign-in.html and
   02-swimlanes/08-set-up-schools-and-people.html.
   SRS: FR-IAM-001, FR-IAM-002.
-  States: school, console and wrong-password; school is the default. Open another with
-  sign-in.html?state=console.
+  States: empty and wrong-password; empty is the default. Open the other with
+  sign-in.html?state=wrong-password.
   Owner: @gnthril.
 
   What the wireframe's notes say:
-  - The address picks this screen (S01.2): a school's portal address shows that school's
-    portal, and the DOST console's address shows the console. The address grants nothing;
-    the account's role, region and school decide what it sees (FR-IAM-002, FR-IAM-003).
+  - Every address shows this same page (S01.2): a school's portal address and the DOST
+    console's address both open it, with no school's name or colours. After sign-in the
+    address picks the portal's screens. The address grants nothing; the account's role,
+    region and school decide what it sees (FR-IAM-002, FR-IAM-003).
+  - Assumed: the photo panel is not in the SRS or swimlane: it follows the prototype's
+    sign-in (#19). On a desktop a photo of DOST-SEI scholars sits beside the card; phones
+    and tablets show the card alone. The photo shows invented or stock people, never a
+    real scholar; until one is chosen, a tagged stand-in fills the panel.
 
   Its look and frame come from _style.css and _app.js (see README.md). Nothing here is
   saved: a button that would save something shows a short message instead.
@@ -23,73 +28,69 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="render-states" content="school console wrong-password" />
+    <meta name="render-states" content="empty wrong-password" />
     <title>Sign in · SEIskolar</title>
     <link rel="stylesheet" href="_style.css" />
     <script src="_app.js" defer></script>
   </head>
-  <body data-role="public">
-    <main class="alone">
+  <body data-role="public" data-look="console">
+    <main class="alone with-photo">
       <div class="panel">
-        <div class="alone-brand" data-state="school wrong-password">
-          <span class="mark" data-mark="school"></span>
-          <div class="brand-text">
-            <span class="brand-name">Cebu Institute of Technology – University</span>
-            <span class="brand-sub">Scholar portal · SEIskolar</span>
-          </div>
-        </div>
-        <div class="alone-brand" data-state="console">
-          <span class="mark" data-mark="seiskolar"></span>
-          <div class="brand-text">
-            <span class="brand-name">SEIskolar</span>
-            <span class="brand-sub">DOST console</span>
-          </div>
-        </div>
+        <div class="signin-pair">
+          <section class="card">
+            <div class="signin-head">
+              <div class="row">
+                <span class="mark" data-mark="seiskolar"></span>
+                <span>SEIskolar</span>
+              </div>
+              <h1>Sign in</h1>
+            </div>
+            <div class="signin-body stack">
+              <p class="error" data-state="wrong-password" role="alert">
+                <span data-icon="alert"></span>Wrong email or password.
+              </p>
+              <div class="field" data-state="empty">
+                <label class="label" for="email">Email</label>
+                <input
+                  class="input"
+                  id="email"
+                  type="email"
+                  autocomplete="username"
+                  placeholder="name@example.test"
+                />
+              </div>
+              <div class="field" data-state="wrong-password">
+                <label class="label" for="email-again">Email</label>
+                <input
+                  class="input"
+                  id="email-again"
+                  type="email"
+                  autocomplete="username"
+                  value="bea.santiago@example.test"
+                />
+              </div>
+              <div class="field">
+                <label class="label" for="password">Password</label>
+                <input
+                  class="input"
+                  id="password"
+                  type="password"
+                  autocomplete="current-password"
+                />
+              </div>
+              <a class="btn primary block" href="scholar-dashboard.html">Sign in</a>
+            </div>
+          </section>
 
-        <section class="card stack">
-          <h1>Sign in</h1>
-          <p class="error" data-state="wrong-password" role="alert">
-            <span data-icon="alert"></span>Wrong email or password.
-          </p>
-          <div class="field" data-state="school console">
-            <label class="label" for="email">Email</label>
-            <input
-              class="input"
-              id="email"
-              type="email"
-              autocomplete="username"
-              placeholder="name@example.test"
-            />
-          </div>
-          <div class="field" data-state="wrong-password">
-            <label class="label" for="email-again">Email</label>
-            <input
-              class="input"
-              id="email-again"
-              type="email"
-              autocomplete="username"
-              value="bea.santiago@example.test"
-            />
-          </div>
-          <div class="field">
-            <label class="label" for="password">Password</label>
-            <input
-              class="input"
-              id="password"
-              type="password"
-              autocomplete="current-password"
-            />
-          </div>
-          <a
-            class="btn primary block"
-            href="scholar-dashboard.html"
-            data-state="school wrong-password"
-            >Sign in</a
-          >
-          <a class="btn primary block" href="regional-home.html" data-state="console"
-            >Sign in</a
-          >
-        </section>
+          <aside class="photo-panel" aria-label="DOST-SEI scholars">
+            <span class="photo-tag">Photo of scholars goes here (assumed)</span>
+            <h2>Submit and track your <em>scholarship requirements</em></h2>
+            <p>
+              Periodic Reports, verification status, stipend releases, and tuition
+              remittances in one portal.
+            </p>
+          </aside>
+        </div>
       </div>
     </main>
   </body>

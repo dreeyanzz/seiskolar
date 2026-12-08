@@ -4,8 +4,10 @@
 // is looking and where they are,
 //   <body data-role="scholar" data-nav="scholar-dashboard">
 // and holds only its own content, in <main class="page">. A screen with
-// data-role="public" (sign-in) gets no frame, and takes the school portal's colours unless
-// its state is "console".
+// data-role="public" (sign-in, account not ready) gets no frame, and takes the school
+// portal's colours unless its state is "console" or it names a look with data-look:
+// sign-in.html sets data-look="console", so it shows SEIskolar's colours on every
+// address (FR-IAM-002).
 //
 // States: an element with data-state="returned verified" shows only in those states. The
 // state comes from ?state=... in the address, or else it is the first one the screen
@@ -202,7 +204,7 @@
     user.appendChild(who)
     user.appendChild(el('span', 'avatar', initials(role.who)))
     var out = el('a', 'icon-btn')
-    out.href = 'sign-in.html?state=' + (role.portal === 'school' ? 'school' : 'console')
+    out.href = 'sign-in.html'
     out.setAttribute('aria-label', 'Sign out')
     out.title = 'Sign out'
     out.appendChild(icon('logout'))
@@ -465,7 +467,10 @@
     document.body.setAttribute('data-portal', role.portal)
     frame(role)
   } else {
-    document.body.setAttribute('data-portal', state === 'console' ? 'console' : 'school')
+    document.body.setAttribute(
+      'data-portal',
+      document.body.dataset.look || (state === 'console' ? 'console' : 'school'),
+    )
   }
   fill()
   behave()

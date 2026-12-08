@@ -1489,3 +1489,117 @@ a.list-item + a.list-item {
     padding: 20px;
   }
 }
+
+/* ---- Sign-in: one SEIskolar card, with a photo panel on a desktop -------------- */
+
+.alone.with-photo {
+  background: var(--surface);
+}
+
+.alone.with-photo .card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.signin-head {
+  display: grid;
+  gap: 14px;
+  padding: 24px 28px 22px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.signin-head .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.signin-head .mark {
+  width: 32px;
+  height: 32px;
+}
+
+.signin-head h1 {
+  margin: 0;
+  color: var(--on-brand);
+}
+
+.signin-body {
+  padding: 24px 28px 28px;
+}
+
+.alone .photo-panel {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .alone.with-photo .panel {
+    max-width: 1040px;
+  }
+
+  .signin-pair {
+    display: grid;
+    grid-template-columns: 440px 1fr;
+    gap: 28px;
+    align-items: stretch;
+  }
+
+  .alone .photo-panel {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+    min-height: 360px;
+    padding: 28px;
+    border-radius: 16px;
+    background:
+      repeating-linear-gradient(
+        135deg,
+        transparent 0 18px,
+        rgb(255 255 255 / 4%) 18px 36px
+      ),
+      var(--brand-strong);
+    color: var(--on-brand);
+  }
+
+  .photo-panel .photo-tag {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    padding: 4px 10px;
+    border: 1px dashed var(--on-brand-soft);
+    border-radius: 999px;
+    color: var(--on-brand-soft);
+    font-size: 13px;
+  }
+
+  .photo-panel h2 {
+    max-width: 30rem;
+    margin: 0;
+    color: var(--on-brand);
+    font-size: 30px;
+    line-height: 1.15;
+  }
+
+  .photo-panel h2 em {
+    color: var(--accent);
+    font-style: normal;
+  }
+
+  .photo-panel p {
+    max-width: 30rem;
+    margin: 0;
+    color: var(--on-brand-soft);
+  }
+}
+
+@media (max-width: 599px) {
+  .signin-head,
+  .signin-body {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
