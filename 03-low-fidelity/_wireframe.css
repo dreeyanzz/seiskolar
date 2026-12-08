@@ -1049,3 +1049,31 @@ a.list-item {
 .full {
   flex-basis: 100%;
 }
+
+/* Sign-in on a desktop: the card with a photo panel beside it. Phones and tablets
+   show the card alone, so the photo is never loaded where it would not be seen. */
+.alone .photo-panel {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .alone.with-photo .panel {
+    max-width: 1040px;
+  }
+
+  .signin-pair {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 24px;
+    align-items: stretch;
+  }
+
+  .alone .photo-panel {
+    display: flex;
+  }
+
+  .photo-panel .img.photo {
+    flex: 1;
+    min-height: 240px;
+  }
+}
