@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
-import { Breadcrumbs, PageHeader, StatusBadge } from '../components/ui-helpers.tsx'
+import {
+  Breadcrumbs,
+  FilterChips,
+  PageHeader,
+  PageTab,
+  PageTabsList,
+  StatusBadge,
+} from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { DEMO_TODAY_ISO, isoToLong, longToIso } from '../lib/dates.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -32,131 +39,150 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+
+// The tabs on Central Office's list of batches: the Status list's options, in order.
+const BATCH_TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'sent', label: 'Sent' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'returned', label: 'Returned' },
+  { value: 'released', label: 'Released' },
+]
 
 export function CentralBatches() {
   const { data, navigate } = useStore()
   const [regionFilter, setRegionFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
 
-  const visibleBatches = data.releaseBatches.filter((b) => {
-    if (b.status === 'draft') return false
-    if (regionFilter !== 'all' && b.region !== regionFilter) return false
-    if (statusFilter !== 'all' && b.status !== statusFilter) return false
-    return true
-  })
+  // Central Office never sees a Regional Office's draft. The region narrows the list; each
+  // status tab counts what the region leaves.
+  const inRegion = data.releaseBatches.filter(
+    (b) => b.status !== 'draft' && (regionFilter === 'all' || b.region === regionFilter),
+  )
+  const visibleBatches = inRegion.filter(
+    (b) => statusFilter === 'all' || b.status === statusFilter,
+  )
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="DOST-SEI Central Office"
         title="Release batches"
-        description="What the Regional Offices send for release."
+        description="What the Regional Offices send for release"
       />
 
-      <Card>
-        <CardHeader className="pb-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-lg">
-            <div className="space-y-1.5">
-              <Label htmlFor="cb-region">Region</Label>
-              <Select value={regionFilter} onValueChange={setRegionFilter}>
-                <SelectTrigger id="cb-region" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All regions</SelectItem>
-                  <SelectItem value="DOST-VII">DOST-VII</SelectItem>
-                  <SelectItem value="DOST-VI">DOST-VI</SelectItem>
-                  <SelectItem value="DOST-X">DOST-X</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="cb-status">Status</Label>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger id="cb-status" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="returned">Returned</SelectItem>
-                  <SelectItem value="released">Released</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardHeader>
+      {/* As the reel's Pipeline page: the status as tabs under the title, each with its
+          count, then a chip for each region, then the list. */}
+      <Tabs value={statusFilter} onValueChange={setStatusFilter} className="gap-5">
+        <PageTabsList aria-label="Batch status">
+          {BATCH_TABS.map((t) => (
+            <PageTab
+              key={t.value}
+              value={t.value}
+              count={
+                inRegion.filter((b) => t.value === 'all' || b.status === t.value).length
+              }
+            >
+              {t.label}
+            </PageTab>
+          ))}
+        </PageTabsList>
 
-        <CardContent>
-          <div className="card-flush overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Batch</TableHead>
-                  <TableHead>Region</TableHead>
-                  <TableHead>Benefits</TableHead>
-                  <TableHead className="text-right">Scholars</TableHead>
-                  <TableHead>Sent</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visibleBatches.map((b) => {
-                  const statusLabel =
-                    b.status === 'approved'
-                      ? `Approved ${b.approvedDate}`
-                      : b.status === 'released'
-                        ? `Released ${b.releasedDate}`
-                        : undefined
-                  const actionLabel =
-                    b.status === 'sent'
-                      ? 'Review'
-                      : b.status === 'approved'
-                        ? 'Record the release'
-                        : 'View'
-                  return (
-                    <TableRow key={b.id}>
-                      <TableCell className="font-mono font-medium">{b.id}</TableCell>
-                      <TableCell>{b.region}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {b.benefits.length > 1
-                          ? `${b.benefits.length} benefits`
-                          : b.benefits[0]}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {b.totalCount}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {b.sentDate || '–'}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={b.status} label={statusLabel} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant={
-                            b.status === 'sent' || b.status === 'approved'
-                              ? 'default'
-                              : 'outline'
-                          }
-                          onClick={() => navigate('central-batch', { batchId: b.id })}
-                        >
-                          {actionLabel}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+        <FilterChips
+          label="Region"
+          value={regionFilter}
+          onChange={setRegionFilter}
+          options={[
+            { value: 'all', label: 'All regions' },
+            { value: 'DOST-VII', label: 'DOST-VII' },
+            { value: 'DOST-VI', label: 'DOST-VI' },
+            { value: 'DOST-X', label: 'DOST-X' },
+          ]}
+        />
+
+        <TabsContent value={statusFilter}>
+          <Card>
+            <CardContent>
+              {visibleBatches.length === 0 ? (
+                <div className="py-14 text-center text-sm text-muted-foreground">
+                  No batches here. Try the “All” tab, or another region.
+                </div>
+              ) : (
+                <div className="card-flush overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Batch</TableHead>
+                        <TableHead>Region</TableHead>
+                        <TableHead>Benefits</TableHead>
+                        <TableHead className="text-right">Scholars</TableHead>
+                        <TableHead>Sent</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {visibleBatches.map((b) => {
+                        const statusLabel =
+                          b.status === 'approved'
+                            ? `Approved ${b.approvedDate}`
+                            : b.status === 'released'
+                              ? `Released ${b.releasedDate}`
+                              : undefined
+                        const actionLabel =
+                          b.status === 'sent'
+                            ? 'Review'
+                            : b.status === 'approved'
+                              ? 'Record the release'
+                              : 'View'
+                        return (
+                          <TableRow key={b.id}>
+                            <TableCell className="font-mono font-medium">
+                              {b.id}
+                            </TableCell>
+                            <TableCell>{b.region}</TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {b.benefits.length > 1
+                                ? `${b.benefits.length} benefits`
+                                : b.benefits[0]}
+                            </TableCell>
+                            <TableCell className="text-right font-mono tabular-nums">
+                              {b.totalCount}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground">
+                              {b.sentDate || '–'}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge status={b.status} label={statusLabel} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant={
+                                  b.status === 'sent' || b.status === 'approved'
+                                    ? 'default'
+                                    : 'outline'
+                                }
+                                onClick={() =>
+                                  navigate('central-batch', { batchId: b.id })
+                                }
+                              >
+                                {actionLabel}
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
@@ -251,10 +277,11 @@ export function CentralBatch() {
         ]}
       />
 
+      {/* One context line, the breadcrumb: the region and term lead the description
+          instead of sitting in a second line over the title (unslop pass, 8 December 2026). */}
       <PageHeader
-        eyebrow={`${batch.region} · ${batch.term}`}
         title={`Batch ${batch.id}`}
-        description={`${batch.benefits.join('; ')} · ${batch.totalCount} scholars · ${batch.startedMeta}`}
+        description={`${batch.region} · ${batch.term} · ${batch.benefits.join('; ')} · ${batch.totalCount} scholars · ${batch.startedMeta}`}
         badge={<StatusBadge status={batch.status} label={badgeLabel} />}
       />
 
@@ -646,13 +673,14 @@ export function CentralBenefits() {
           setErr('')
           setTab(v)
         }}
-        className="space-y-4"
+        className="gap-6"
       >
-        <TabsList>
-          <TabsTrigger value="benefits">The benefits</TabsTrigger>
-          <TabsTrigger value="rules">Rules</TabsTrigger>
-          <TabsTrigger value="scholar">One scholar</TabsTrigger>
-        </TabsList>
+        {/* The reel's page tabs, on a hairline under the title. */}
+        <PageTabsList aria-label="What to change">
+          <PageTab value="benefits">The benefits</PageTab>
+          <PageTab value="rules">Rules</PageTab>
+          <PageTab value="scholar">One scholar</PageTab>
+        </PageTabsList>
 
         {err && (
           <Alert variant="destructive" role="alert">
@@ -1168,7 +1196,7 @@ export function CentralThresholds() {
       <PageHeader
         eyebrow="DOST-SEI Central Office"
         title="Thresholds"
-        description="The Agreement §VII.A threshold for each school, in that school's own grading scale."
+        description="The Agreement §VII.A threshold for each school, in that school's own grading scale"
       />
 
       <Card>

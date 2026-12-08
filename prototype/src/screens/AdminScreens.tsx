@@ -72,7 +72,7 @@ export function AdminStaffAccounts() {
       <PageHeader
         eyebrow="System administration"
         title="DOST staff accounts"
-        description="Accounts for the Regional Offices and Central Office."
+        description="Accounts for the Regional Offices and Central Office"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -245,7 +245,7 @@ export function AdminRegions() {
       <PageHeader
         eyebrow="System administration"
         title="Regions"
-        description="Reference data: the regions, and the office that supervises each."
+        description="Reference data: the regions, and the office that supervises each"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

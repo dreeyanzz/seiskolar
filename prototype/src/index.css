@@ -30,70 +30,162 @@
   }
 }
 
-/* card-flush: a table or ruled list that runs edge to edge inside a card, separated by
-   hairlines instead of boxed in a second bordered, rounded panel (DESIGN.md, the Hairline
-   Rule: no box inside a box). It bleeds out by the card's own padding (--card-spacing,
-   set by ui/card.tsx) and puts that padding back on the first and last table cells, so
-   columns line up with the card's title. List rows bring their own 16px side padding. */
+/* card-flush: a table or a list of rows inside a card. The team asked on 8 December 2026
+   for every such card to follow the "Your benefits" card on the scholar's Status screen
+   (ScholarScreens.tsx): each row a pale rounded tile, 8px apart, inside the card's own
+   padding. Before that, tables and lists ran edge to edge across the card, ruled by
+   hairlines. The class keeps its name so the 24 places that use it change together. The
+   rules for the rows are in the components layer below, so a row's own classes (a hover
+   colour, a selected state) still win over them. */
 @utility card-flush {
-  margin-inline: calc(var(--card-spacing, 1rem) * -1);
-  border-top: 1px solid var(--border);
-  & :is(th, td):first-child {
-    padding-inline-start: var(--card-spacing, 1rem);
+  display: block;
+}
+@layer components {
+  /* A list's rows: each child is a tile. divide-y's hairlines are turned off. */
+  .card-flush:not(:has(> table, > [data-slot='table-container'])) > * {
+    border-block-width: 0;
+    border-radius: var(--radius);
+    background-color: color-mix(in oklch, var(--muted) 70%, transparent);
   }
-  & :is(th, td):last-child {
-    padding-inline-end: var(--card-spacing, 1rem);
+  .card-flush:not(:has(> table, > [data-slot='table-container'])) > * + * {
+    margin-top: 0.5rem;
+  }
+  /* A table's body rows: the cells share the tile colour, with the row's first and last
+     cells rounded, so each row reads as one tile. The header stays plain text above. */
+  /* The spacing also puts 8px above the first row and below the last; a negative margin
+     would be clipped by the scrolling wrapper, so it stays. */
+  .card-flush table {
+    border-collapse: separate;
+    border-spacing: 0 0.5rem;
+  }
+  .card-flush tr {
+    border-width: 0;
+  }
+  .card-flush tbody td {
+    background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+    transition: background-color 150ms ease-out;
+  }
+  .card-flush tbody tr:hover td {
+    background-color: var(--muted);
+  }
+  .card-flush tbody tr[data-state='selected'] td {
+    background-color: var(--accent);
+  }
+  .card-flush :is(th, td):first-child {
+    padding-inline-start: 1rem;
+    border-start-start-radius: var(--radius);
+    border-end-start-radius: var(--radius);
+  }
+  .card-flush :is(th, td):last-child {
+    padding-inline-end: 1rem;
+    border-start-end-radius: var(--radius);
+    border-end-end-radius: var(--radius);
   }
 }
 
 :root {
+  /* The portals' palette (8 December 2026). The team asked for the portals to go back to
+     the Vision UI dashboard's layout (Creative Tim's free Figma file: a floating sidebar
+     panel, icon squares in the navigation, statistic cards with an icon square, a dark
+     mode in deep navy) and for one look in every portal, whatever the school's colours:
+     the school's colours no longer paint the buttons, the sidebar or dark mode. They stay
+     only in the school's own crest, and on the sign-in screens, which keep the school's
+     colour as before (--pf-fill, PublicScreens.tsx).
+
+     The team also asked for as few tokens as possible. So each theme sets six colours and
+     everything else is derived from them below:
+       --ink        text
+       --ink-muted  secondary text, at least 4.5:1 on --page and --surface (NFR-ACC-001)
+       --page       the window
+       --surface    cards, the sidebar panel, menus
+       --line       hairlines
+       --brand      the one accent: buttons, the active link's icon square, links
+     The light values are the homepage's own (screens/portal-home.css: its pale page, ink,
+     muted ink and hairline, and its action blue), so the portals and the homepage read as
+     one site. */
+  --ink: #102f50;
+  --ink-muted: #44627f;
+  --page: #eef4fa;
+  --surface: #ffffff;
+  --line: #d4e2ef;
+  --brand: #0958a6;
+
   --font-sans:
-    'Geist Variable', 'Inter', ui-sans-serif, system-ui, -apple-system,
+    'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     monospace;
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #16365c;
-  --primary-foreground: #ffffff;
-  /* The portal's colour used as text or a line on the page (links, the timeline's current
-     step). StoreContext sets it to the school's colour, or a darker shade of it when that
-     colour is too light to reach 4.5:1 on the page (readableBrandText in lib/contrast.ts).
-     Until then, and in dark mode, it is the primary itself. */
-  --primary-text: var(--primary);
-  --secondary: oklch(0.965 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.962 0 0);
-  --muted-foreground: oklch(0.49 0 0);
-  --accent: oklch(0.962 0 0);
-  --accent-foreground: oklch(0.205 0 0);
   /* Red 700, not shadcn's red 600: destructive buttons put this colour as text on a 10%
      tint of itself, and red 600 measured 3.97:1 there, under WCAG AA's 4.5:1 (NFR-ACC-001). */
   --destructive: oklch(0.505 0.213 27.518);
-  --border: oklch(0.91 0 0);
-  --input: oklch(0.89 0 0);
-  /* 0.55, not 0.65: the focus border drawn in this colour reaches about 4:1 on white,
-     above the 3:1 a focus indicator needs (WCAG 1.4.11). */
-  --ring: oklch(0.55 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.962 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.91 0 0);
-  --sidebar-ring: oklch(0.65 0 0);
+  /* Corners: 10px controls (button.tsx), 16px cards (card.tsx), 20px for the sidebar. */
+  --radius: 0.75rem;
+}
+
+/* Dark mode, after Vision UI's: deep navy, the homepage's own dark page and dark panel
+   (#0b1728 and #10253e), with its pale ink. --brand is a step lighter than in light mode
+   (#1769b7, the homepage's focus blue): DOST blue measures about 2.7:1 on the dark page,
+   too faint for a button's edge (WCAG 1.4.11); this one is about 3.2:1, and white text on
+   it about 5.7:1. */
+.dark {
+  --ink: #e3efff;
+  --ink-muted: #afc4dc;
+  --page: #0b1728;
+  --surface: #10253e;
+  --line: rgb(155 208 255 / 14%);
+  --brand: #1769b7;
+  --destructive: oklch(0.68 0.19 22.216);
+}
+
+/* shadcn's colour names, all derived from the six above. They are set on .dark as well as
+   :root, so an element that carries class="dark" inside a light page (the dashboard's blue
+   feature card) works them out again from its own values. */
+:root,
+.dark {
+  --background: var(--page);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  /* The accent as text or a thin line (links, the timeline's current step): the brand
+     itself on the light page, the homepage's sky blue in dark mode, where the brand is
+     too dark to read as text. */
+  --primary-text: var(--brand);
+  --secondary: color-mix(in oklch, var(--brand) 10%, var(--surface));
+  --secondary-foreground: var(--ink);
+  --muted: color-mix(in oklch, var(--ink) 6%, var(--surface));
+  --muted-foreground: var(--ink-muted);
+  --accent: color-mix(in oklch, var(--brand) 10%, var(--surface));
+  --accent-foreground: var(--ink);
+  --border: var(--line);
+  /* Field edges: the muted ink at 70%, about 3:1 or more on the card (WCAG 1.4.11). */
+  --input: color-mix(in oklch, var(--ink-muted) 70%, var(--surface));
+  --ring: var(--brand);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+}
+.dark {
+  --primary-text: #9bd0ff;
+  --ring: #9bd0ff;
 }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* The homepage's three faces, used the way the homepage uses them (portal-home.css), as
+     the team asked on 8 December 2026: Raleway Bold for every heading (page titles, card
+     titles, dialog titles), Montserrat for figures, Hanken Grotesk for everything else. */
+  --font-heading: 'Raleway Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     monospace;
@@ -130,36 +222,6 @@
   --radius-xl: calc(var(--radius) * 1.4);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --primary-text: var(--primary);
-  --card: oklch(0.185 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.185 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.24 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.68 0 0);
-  --accent: oklch(0.24 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.68 0.19 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.17 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.24 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
 @layer base {
   * {
     /* The browser focus outline in full-strength Focus Grey: at half strength it measured
@@ -187,22 +249,129 @@
   h3 {
     text-wrap: balance;
   }
+  /* Raleway draws old-style figures by default ("1st" with a small 1); headings use
+     lining figures, as the homepage's do (.portal-home :is(h1, h2, h3)). */
+  h1,
+  h2,
+  h3,
+  .font-heading {
+    font-variant-numeric: lining-nums;
+  }
+  /* text-wrap-style, not the text-wrap shorthand: the shorthand also sets wrapping back
+     on, which undid a table cell's whitespace-nowrap for the paragraphs inside it (the
+     queue's scholar names broke onto two lines on phones). */
   p {
-    text-wrap: pretty;
+    text-wrap-style: pretty;
   }
 }
 
-/* A portal colour under 3:1 against the page still fills the primary buttons and the active
-   nav item, but those fills would melt into the page: a pale school colour such as #F2E600
-   in light mode, and CIT-U's maroon or Ledger Navy on the dark page in dark mode. While
-   StoreContext sets data-pale-primary, they get a 1px edge in --primary-text, the shade of
-   the same colour that reads on the page (WCAG 1.4.11). Colours with enough contrast never
-   set the flag and have no edge. */
-[data-pale-primary] [data-slot='button'][data-variant='default'] {
-  border-color: var(--primary-text);
+/* ---- Portal motion ----
+
+   After the dashboard reel the team sent on 8 December 2026 (an admin dashboard by Code
+   XR): moving to another screen blurs the old page away, the new page's blocks rise into
+   place one after another and come into focus, figures count up (CountUp in
+   components/ui-helpers.tsx), statistic cards lift 3px under the pointer, and the sidebar's
+   highlight slides to the link pressed. The reel's frosted glass was not taken, at the
+   team's request. With reduced motion none of it runs: pages swap at once and figures show
+   their value. */
+
+/* Moving between screens. StoreContext wraps each route change in a view transition and
+   sets data-page-switch while it runs. The names below exist only then, so the theme's
+   circular reveal (data-theme-switch) still moves the whole page as one. The page panel's
+   old picture blurs and fades out; the new page is shown live, and its blocks bring
+   themselves in (.portal-page, below). The rest of the window swaps at once. */
+:root[data-page-switch] .portal-main {
+  view-transition-name: portal-page;
 }
-[data-pale-primary] nav [aria-current='page'] {
-  box-shadow: inset 0 0 0 1px var(--primary-text);
+:root[data-page-switch] .portal-nav-active {
+  view-transition-name: portal-nav-active;
+}
+:root[data-page-switch]::view-transition-old(root),
+:root[data-page-switch]::view-transition-new(root),
+:root[data-page-switch]::view-transition-new(portal-page) {
+  animation: none;
+}
+:root[data-page-switch]::view-transition-group(portal-page) {
+  animation-duration: 0s;
+}
+:root[data-page-switch]::view-transition-old(portal-page) {
+  animation: portal-page-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes portal-page-out {
+  to {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(-6px) scale(0.995);
+  }
+}
+/* The sidebar's highlight glides from the old link to the new one. */
+:root[data-page-switch]::view-transition-group(portal-nav-active) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A new page's blocks rise 14px, come into focus and fade in, 70ms apart, top to bottom.
+   .portal-page holds the screen; its screen's own blocks (title, rows of cards, cards) are
+   the ones that move. A row marked .portal-stagger lets its cards move one by one instead,
+   each starting from the row's turn (--i, inherited) plus its own (--j). The animations
+   fill backwards only, so nothing stays transformed or filtered once they end. */
+@keyframes portal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+.portal-page > * > * {
+  animation: portal-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 40ms);
+}
+.portal-page > * > .portal-stagger {
+  animation: none;
+}
+/* A .portal-stagger row deeper in the page (inside a tab panel, say) staggers too, and
+   plays again each time its panel opens, as the reel's pages do when a tab changes. */
+.portal-page .portal-stagger > * {
+  animation: portal-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc((var(--i, 0) + var(--j, 0)) * 70ms + 40ms);
+}
+.portal-page > * > :nth-child(2) {
+  --i: 1;
+}
+.portal-page > * > :nth-child(3) {
+  --i: 2;
+}
+.portal-page > * > :nth-child(4) {
+  --i: 3;
+}
+.portal-page > * > :nth-child(5) {
+  --i: 4;
+}
+.portal-page > * > :nth-child(n + 6) {
+  --i: 5;
+}
+.portal-stagger > :nth-child(2) {
+  --j: 1;
+}
+.portal-stagger > :nth-child(3) {
+  --j: 2;
+}
+.portal-stagger > :nth-child(4) {
+  --j: 3;
+}
+.portal-stagger > :nth-child(n + 5) {
+  --j: 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-page > * > *,
+  .portal-page .portal-stagger > * {
+    animation: none;
+  }
+  :root[data-page-switch]::view-transition-old(portal-page),
+  :root[data-page-switch]::view-transition-group(portal-nav-active) {
+    animation: none;
+  }
 }
 
 /* Switching light and dark mode (toggleTheme in StoreContext). While data-theme-switch is

@@ -16,10 +16,10 @@
 export const AA_TEXT_RATIO = 4.5
 export const WHITE = '#ffffff'
 export const NEAR_BLACK = '#09090b'
-// The page behind the portal's text: --background, oklch(0.985 0 0), which is #fafafa.
+// The page behind the portal's text: --background in index.css, the homepage's pale blue.
 // Cards are white, which is lighter still, so a colour that reads on the page reads on a
 // card too.
-export const PAGE = '#fafafa'
+export const PAGE = '#eef4fa'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -60,9 +60,10 @@ export function readableTextOn(background: string): {
   return { color, ratio, passes: ratio >= AA_TEXT_RATIO }
 }
 
-// The dark theme's cards, oklch(0.185 0 0) in index.css: the lightest surface that text
-// sits on in dark mode, so a colour that reads here reads on the darker page too.
-export const DARK_SURFACE = '#171717'
+// The dark theme's cards, --card in index.css (the homepage's dark panel colour): the
+// lightest surface text sits on in dark mode, so a colour that reads here reads on the
+// darker page too.
+export const DARK_SURFACE = '#10253e'
 
 // Mixes a colour toward black (darken) or white (lighten): t = 0 keeps it, t = 1 is black
 // or white. The hue stays the school's.
