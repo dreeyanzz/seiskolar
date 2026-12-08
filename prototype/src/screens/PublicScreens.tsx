@@ -73,18 +73,18 @@ const PORTALS: Portal[] = ['school', 'console']
 // portal's form shows: it points to the other portal.
 const COPY = {
   school: {
-    lead: 'Sign in with your university scholar or coordinator account',
+    lead: 'Sign in with your university scholar or coordinator account.',
     email: 'bea.santiago@example.test',
     otherTitle: 'DOST staff?',
     otherText:
-      'Regional Office, Central Office and administrator accounts sign in on the DOST console',
+      'Regional Office, Central Office and administrator accounts sign in on the DOST console.',
     otherButton: 'DOST console',
   },
   console: {
-    lead: 'Sign in with your DOST Regional, Central, or Admin account',
+    lead: 'Sign in with your DOST Regional, Central, or Admin account.',
     email: 'ana.villareal@example.test',
     otherTitle: 'Scholar or coordinator?',
-    otherText: "Scholars and School Coordinators sign in on their school's portal",
+    otherText: "Scholars and School Coordinators sign in on their school's portal.",
     otherButton: 'School portal',
   },
 } as const
@@ -147,12 +147,11 @@ function PublicFrame({
   )
 }
 
-// The card: a pale edge, a soft neutral shadow and a 20px radius. The shadow was the
-// homepage panel's blue one until the unslop pass (unslop by @heydamir, 8 December 2026),
-// which keeps shadows neutral and small. bg-card and border take the homepage's colours
-// from .portal-home--signin.
+// The homepage's panel: its pale edge, its soft blue shadow and its large radius
+// (.portal-home__panel in portal-home.css). bg-card and border take the homepage's
+// colours from .portal-home--signin.
 const CARD =
-  'w-full overflow-hidden rounded-[1.25rem] border bg-card text-card-foreground shadow-[0_8px_24px_rgb(0_0_0/0.06)] dark:shadow-[0_12px_32px_rgb(0_0_0/0.4)]'
+  'w-full overflow-hidden rounded-[1.35rem] border bg-card text-card-foreground shadow-[0_0.7rem_2rem_rgb(5_48_104/0.19)] dark:shadow-[0_1rem_2.5rem_rgb(0_0_0/0.45)]'
 
 // The portal a form signs in to, named at the top of the card with its mark: the school's
 // crest and name on the School portal, SEIskolar's mark on the DOST console.
@@ -205,8 +204,8 @@ function RiseWords({ text }: { text: string }) {
   )
 }
 
-// A colour band's contents: the screen's heading, in the homepage's Raleway Bold and sentence
-// case, and one line. No icon tile beside the heading: the team found a frosted
+// A colour band's contents: the screen's heading, in the homepage's Montserrat Bold and
+// sentence case, and one line. No icon tile beside the heading: the team found a frosted
 // icon square there generic, and the heading carries the band on its own.
 function BandHeading({ title, lead }: { title: string; lead: React.ReactNode }) {
   return (
@@ -250,7 +249,7 @@ function PortalTabs({
   onChange: (p: Portal) => void
 }) {
   const tab =
-    'relative z-10 h-11 w-36 flex-none rounded-full border-border bg-transparent px-0 text-sm font-semibold text-foreground transition-colors duration-300 hover:text-foreground data-active:border-transparent data-active:bg-transparent data-active:text-white data-active:shadow-none dark:border-border dark:text-foreground dark:data-active:border-transparent dark:data-active:bg-transparent dark:data-active:text-white'
+    'relative z-10 h-11 w-36 flex-none rounded-full border-border bg-transparent px-0 text-sm font-bold text-foreground transition-colors duration-300 hover:text-foreground data-active:border-transparent data-active:bg-transparent data-active:text-white data-active:shadow-none dark:border-border dark:text-foreground dark:data-active:border-transparent dark:data-active:bg-transparent dark:data-active:text-white'
   return (
     <Tabs value={portal} onValueChange={(v) => onChange(v as Portal)}>
       <TabsList aria-label="Portal" className="relative h-auto gap-3 bg-transparent p-0">
@@ -270,11 +269,23 @@ function PortalTabs({
   )
 }
 
-// The main button on these cards: full width, 10px corners like every control in the
-// portal, the label centred. It was a pill with a round arrow at its end until the unslop
-// pass (8 December 2026), which keeps pills for chips and tabs and drops the arrow circle
-// as decoration. It still presses in a little (active:scale), as the reel's buttons do.
-const PILL = 'h-12 w-full rounded-[10px] text-base font-semibold active:scale-[0.98]'
+// The round arrow at the end of a pill button, as on the reference's buttons. It nudges
+// the way it points when the button is hovered.
+function PillArrow({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'grid size-8 shrink-0 place-items-center rounded-full bg-primary-foreground/15 transition-transform duration-200 ease-out group-hover/button:translate-x-0.5',
+        className,
+      )}
+    >
+      <ArrowRight className="size-4" />
+    </span>
+  )
+}
+
+const PILL =
+  'h-12 w-full justify-between rounded-full pr-2 pl-6 text-base font-bold active:scale-[0.98]'
 
 // One portal's sign-in form, with its own fields, so switching portal never carries typed
 // text across. Its field ids carry the portal, because both forms are on the page at once.
@@ -333,7 +344,7 @@ function SignInForm({ portal }: { portal: Portal }) {
         ]
 
   const field =
-    'h-11 rounded-[10px] px-3.5 transition-[border-color,box-shadow] duration-200 focus-visible:border-primary-text focus-visible:ring-4 focus-visible:ring-primary-text/20'
+    'h-11 rounded-xl px-3.5 transition-[border-color,box-shadow] duration-200 focus-visible:border-primary-text focus-visible:ring-4 focus-visible:ring-primary-text/20'
 
   return (
     <>
@@ -405,12 +416,18 @@ function SignInForm({ portal }: { portal: Portal }) {
 
         <Button type="submit" className={cn(PILL, 'mt-2')}>
           Sign in
+          <PillArrow />
         </Button>
       </form>
 
-      {/* A plain hairline between the form and the prototype accounts. A graduation cap
-          sat in its middle until the unslop pass removed it as decoration. */}
-      <div aria-hidden="true" className="mx-6 h-px bg-border md:mx-8" />
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-3 px-6 text-muted-foreground/70 md:px-8"
+      >
+        <span className="h-px flex-1 bg-border" />
+        <GraduationCap className="size-4" />
+        <span className="h-px flex-1 bg-border" />
+      </div>
 
       <div className="space-y-3 px-6 pt-3 pb-6 md:px-8 md:pb-8">
         <div className="flex items-center justify-between gap-3">
@@ -434,12 +451,13 @@ function SignInForm({ portal }: { portal: Portal }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-auto min-h-10 w-full justify-between gap-3 py-2 pr-3 pl-4 font-medium whitespace-normal hover:border-primary-text/40 active:scale-[0.98]"
+                className="h-auto min-h-10 w-full justify-between gap-3 rounded-full py-1 pr-1.5 pl-4 font-medium whitespace-normal hover:border-primary-text/40 active:scale-[0.98]"
                 onClick={a.signIn}
               >
                 <span className="text-left">{a.label}</span>
-                {/* A quiet arrow in the muted text colour; it nudges on hover. */}
-                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-200 ease-out group-hover/button:translate-x-0.5 group-hover/button:-translate-y-0.5" />
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 ease-out group-hover/button:translate-x-0.5 group-hover/button:-translate-y-0.5">
+                  <ArrowUpRight className="size-4" />
+                </span>
               </Button>
             </li>
           ))}
@@ -495,7 +513,7 @@ export function SignInScreen() {
                   data-side={p}
                   inert={p !== portal}
                 >
-                  <span className="grid size-16 place-items-center rounded-full bg-white p-2.5 shadow-sm">
+                  <span className="grid size-16 place-items-center rounded-full bg-white p-2.5 shadow-lg shadow-black/15">
                     <Mark
                       kind={other === 'console' ? 'seiskolar' : 'school'}
                       primary={citu.primaryColor}
@@ -510,14 +528,14 @@ export function SignInScreen() {
                   </p>
                   <Button
                     variant="outline"
-                    className="mt-2 h-11 gap-2 rounded-[10px] border-white/70 bg-transparent px-5 text-sm font-semibold text-white hover:border-white hover:bg-white/10 hover:text-white focus-visible:border-white focus-visible:ring-white/60 active:scale-[0.97] dark:border-white/70 dark:bg-transparent dark:hover:bg-white/10"
+                    className="mt-2 h-11 gap-3 rounded-full border-white/70 bg-transparent pr-1.5 pl-5 text-sm font-bold text-white hover:border-white hover:bg-white/10 hover:text-white focus-visible:border-white focus-visible:ring-white/60 active:scale-[0.97] dark:border-white/70 dark:bg-transparent dark:hover:bg-white/10"
                     onClick={() => {
                       focusEmail.current = true
                       setPortalPreview(other)
                     }}
                   >
                     {COPY[p].otherButton}
-                    <ArrowRight className="size-4" />
+                    <PillArrow className="bg-white text-(--pf-fill)" />
                   </Button>
                 </div>
               )
@@ -557,13 +575,14 @@ export function SignedOutScreen() {
 
   return (
     <PublicFrame portal={portal}>
-      <PublicCard title="Signed out" lead={`You signed out of ${where}`}>
+      <PublicCard title="Signed out" lead={`You signed out of ${where}.`}>
         <div className="space-y-5 px-6 pt-6 pb-6">
           <p className="text-sm text-muted-foreground">
             Anyone who uses this device next has to sign in to see your account.
           </p>
           <Button className={PILL} onClick={() => setPortalPreview(portal)}>
             Sign in again
+            <PillArrow />
           </Button>
         </div>
       </PublicCard>
@@ -596,8 +615,10 @@ export function NoAccessScreen() {
             <p>Your DOST Regional Office sets up scholar accounts.</p>
           </div>
           <Button variant="outline" className={PILL} onClick={() => signOut('school')}>
-            <LogOut className="size-4" />
             Sign out
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 ease-out group-hover/button:translate-x-0.5">
+              <LogOut className="size-4" />
+            </span>
           </Button>
         </div>
       </PublicCard>

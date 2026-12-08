@@ -362,11 +362,14 @@ export function StatCard({
         )}
         {/* A number or a short date takes the large size; a figure in words ("Documents
             outstanding") takes a smaller one, so it stays on one or two lines in a
-            quarter-width card. mt-1 keeps the label and figure one group. */}
+            quarter-width card. mt-1 keeps the label and figure one group. With an icon,
+            the figure keeps clear of it as the label does (pr-14): under a one-line label
+            the figure sits level with the icon square, and a figure in words ran under it. */}
         <p
           className={cn(
             'mt-1 font-display leading-tight font-extrabold tracking-[-0.03em] tabular-nums',
             typeof value === 'string' && value.length > 12 ? 'text-xl' : 'text-[1.75rem]',
+            IconComp && 'pr-14',
           )}
         >
           <CountUp value={value} />
