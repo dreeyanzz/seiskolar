@@ -3,51 +3,57 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="render-states" content="school console wrong-password" />
+    <meta name="render-states" content="empty wrong-password" />
     <title>Sign in · low-fidelity</title>
     <link rel="stylesheet" href="_wireframe.css" />
     <script src="_wireframe.js" defer></script>
   </head>
   <body data-role="public">
-    <main class="alone">
+    <main class="alone with-photo">
       <div class="panel stack">
-        <div class="row" data-state="school wrong-password">
-          <span class="img logo"></span>
-          <div>
-            <p class="label">Cebu Institute of Technology – University</p>
-            <p class="small muted">Scholar portal · SEIskolar</p>
-          </div>
-        </div>
-        <div class="row" data-state="console">
-          <span class="img logo"></span>
-          <div>
-            <p class="label">SEIskolar</p>
-            <p class="small muted">DOST console</p>
-          </div>
-        </div>
+        <div class="signin-pair">
+          <section class="card stack">
+            <div class="row">
+              <span class="img logo"></span>
+              <p class="label">SEIskolar</p>
+            </div>
+            <h1>Sign in</h1>
+            <p class="error" data-state="wrong-password">Wrong email or password.</p>
+            <div class="field">
+              <span class="label">Email</span>
+              <span class="input" data-state="empty">name@example.test</span>
+              <span class="input filled" data-state="wrong-password"
+                >bea.santiago@example.test</span
+              >
+            </div>
+            <div class="field">
+              <span class="label">Password</span>
+              <span class="input">••••••••</span>
+            </div>
+            <span class="btn primary block">Sign in</span>
+          </section>
 
-        <section class="card stack">
-          <h1>Sign in</h1>
-          <p class="error" data-state="wrong-password">Wrong email or password.</p>
-          <div class="field">
-            <span class="label">Email</span>
-            <span class="input" data-state="school console">name@example.test</span>
-            <span class="input filled" data-state="wrong-password"
-              >bea.santiago@example.test</span
-            >
-          </div>
-          <div class="field">
-            <span class="label">Password</span>
-            <span class="input">••••••••</span>
-          </div>
-          <span class="btn primary block">Sign in</span>
-        </section>
+          <aside class="card stack photo-panel">
+            <span class="img photo"></span>
+            <h2>Submit and track your scholarship requirements</h2>
+            <p class="small muted">
+              Periodic Reports, verification status, stipend releases, and tuition
+              remittances in one portal.
+            </p>
+          </aside>
+        </div>
 
         <p class="note">
-          The address picks this screen (S01.2): a school's portal address shows that
-          school's portal, and the DOST console's address shows the console. The address
-          grants nothing; the account's role, region and school decide what it sees
-          (FR-IAM-002, FR-IAM-003).
+          Every address shows this same page (S01.2): a school's portal address and the
+          DOST console's address both open it, with no school's name or colours. After
+          sign-in the address picks the portal's screens. The address grants nothing; the
+          account's role, region and school decide what it sees (FR-IAM-002, FR-IAM-003).
+        </p>
+        <p class="note">
+          <span class="assumed">Assumed</span> The photo panel is not in the SRS or
+          swimlane: it follows the prototype's sign-in (#19). On a desktop a photo of
+          DOST-SEI scholars sits beside the card; phones and tablets show the card alone.
+          The photo shows invented or stock people, never a real scholar.
         </p>
         <p class="trace">Serves S01.1 to S01.4, S08.8 · FR-IAM-001, FR-IAM-002</p>
       </div>
