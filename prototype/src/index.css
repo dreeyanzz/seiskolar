@@ -530,7 +530,7 @@
   translate: 9.75rem 0;
 }
 
-/* The loading screen before the homepage (HomeIntro in PublicScreens.tsx), after the
+/* The homepage's loading screen (HomeIntro in PublicScreens.tsx), after the
    loader on sei.dost.gov.ph, whose band these values copy (its .shimmer-mask and
    sweep-light, read from the site on 6 December 2026). The contents are masked by a
    gradient twice their width, slanted at -60deg: clear, then a soft rise to full at its
