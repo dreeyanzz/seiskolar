@@ -19,7 +19,8 @@ to the next screen its swimlane shows.
 - **One look.** Every screen uses the shared `_style.css` for colour, type and spacing,
   and `_app.js` for its frame, as the wireframes use theirs. No colours of your own:
   inside a school's portal the brand colours are the school's, as its coordinator set them
-  (FR-ADM-003), and in the DOST console they are SEIskolar's. Why: one stylesheet keeps the
+  (FR-ADM-003), and in the DOST console and on the sign-in page, the same on every address
+  (FR-IAM-002), they are SEIskolar's. Why: one stylesheet keeps the
   29 screens consistent and makes a change of colour or spacing in one place; FR-ADM-003
   lets each school brand its own portal, so the colours there are the school's to choose.
 - **Shared parts are filled in for you.** `_app.js` puts an icon in
@@ -52,7 +53,7 @@ are of the first state; the others follow the naming rule above.
 
 | Screen                                                                                                                                                                                                                           | Wireframe                                                                              | Owner         | Status |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------- | ------ |
-| [Sign in](sign-in.html): [phone](sign-in--school.phone.png), [tablet](sign-in--school.tablet.png), [desktop](sign-in--school.desktop.png)                                                                                        | [sign-in](../03-low-fidelity/sign-in.html)                                             | `@gnthril`    | done   |
+| [Sign in](sign-in.html): [phone](sign-in--empty.phone.png), [tablet](sign-in--empty.tablet.png), [desktop](sign-in--empty.desktop.png)                                                                                           | [sign-in](../03-low-fidelity/sign-in.html)                                             | `@gnthril`    | done   |
 | [Account not ready](no-access.html): [phone](no-access.phone.png), [tablet](no-access.tablet.png), [desktop](no-access.desktop.png)                                                                                              | [no-access](../03-low-fidelity/no-access.html)                                         | `@gnthril`    | done   |
 | [Nothing to show](nothing-found.html): [phone](nothing-found.phone.png), [tablet](nothing-found.tablet.png), [desktop](nothing-found.desktop.png)                                                                                | [nothing-found](../03-low-fidelity/nothing-found.html)                                 | `@gnthril`    | done   |
 | [Scholar: dashboard](scholar-dashboard.html): [phone](scholar-dashboard.phone.png), [tablet](scholar-dashboard.tablet.png), [desktop](scholar-dashboard.desktop.png)                                                             | [scholar-dashboard](../03-low-fidelity/scholar-dashboard.html)                         | `@gnthril`    | done   |
