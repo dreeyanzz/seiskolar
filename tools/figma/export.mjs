@@ -24,7 +24,12 @@
 //   "assumed" tags and the like have a box to measure.
 // - What has no editable Figma equivalent becomes a small picture inside its layer:
 //   a background image or gradient, and native controls such as checkboxes and radio
-//   buttons. Everything else stays editable.
+//   buttons. Everything else stays editable. One kind of gradient is not a picture: a
+//   linear gradient made only of solid colours with hard edges, as a swimlane lane's
+//   shaded name column, becomes plain boxes, one per colour (bandsOf below). As a
+//   picture it would not be editable, and a lane's would be too wide for Figma.
+// - A file can be named with either slash, also on Windows: 02-swimlanes/01-sign-in.html
+//   and 02-swimlanes\01-sign-in.html both make the frame "01-sign-in".
 // - The layers are drawn positioned, not with auto layout, and nothing is a component.
 //   Turning repeated parts into components is done by hand in Figma afterwards.
 //
@@ -39,7 +44,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 
@@ -358,16 +363,145 @@ function collect() {
       }
     }
     if (cs.backgroundImage && cs.backgroundImage !== 'none') {
-      const id = String(nextId++)
-      el.setAttribute('data-fig-raster', id)
-      rasters.push({
-        id,
-        mode: 'background',
-        rect: [rect.left, rect.top, rect.width, rect.height],
-      })
-      node.raster = id
+      const bands = bandsOf(node, cs, rect)
+      if (bands) {
+        node.children.push(...bands)
+      } else {
+        const id = String(nextId++)
+        el.setAttribute('data-fig-raster', id)
+        rasters.push({
+          id,
+          mode: 'background',
+          rect: [rect.left, rect.top, rect.width, rect.height],
+        })
+        node.raster = id
+      }
     }
     return node
+  }
+
+  // Splits a computed CSS value on the commas that are not inside brackets: the layers of
+  // a background, or the colour stops of a gradient.
+  function topLevel(value) {
+    const parts = []
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === '(') depth++
+      else if (value[i] === ')') depth--
+      else if (value[i] === ',' && depth === 0) {
+        parts.push(value.slice(start, i).trim())
+        start = i + 1
+      }
+    }
+    parts.push(value.slice(start).trim())
+    return parts
+  }
+
+  // A background that is one linear gradient made only of solid colours with hard edges,
+  // as a swimlane lane's shaded name column and the 1 px rule beside it, is drawn as plain
+  // boxes, one per colour band, under the element's content: "div.lane (background 1)"
+  // and "div.lane (background 2)", the layers the October 2026 import made. A picture of
+  // it would not be editable, and at 2x a 3122 px lane makes a picture 6244 px wide, which
+  // Figma refuses ("Image is too large": it takes at most 4096 px a side).
+  //
+  // The bands fill the padding box, where the gradient is laid out; under an opaque border
+  // nothing else would show. Anything else returns null and stays a picture, as before: a
+  // real blend between two colours, a repeating, radial or angled gradient, two gradients
+  // at once, a background that is sized, moved or clipped to the content, a rounded box,
+  // or a stop this does not read (calc(), or a position with no colour).
+  function bandsOf(node, cs, rect) {
+    const images = topLevel(cs.backgroundImage)
+    if (images.slice(1).some((v) => v !== 'none')) return null
+    const m = images[0].match(/^linear-gradient\((.*)\)$/)
+    if (!m) return null
+    if (!/^auto( auto)?$/.test(topLevel(cs.backgroundSize)[0])) return null
+    if (topLevel(cs.backgroundOrigin)[0] !== 'padding-box') return null
+    if (!/^(border|padding)-box$/.test(topLevel(cs.backgroundClip)[0])) return null
+    if (topLevel(cs.backgroundPosition)[0] !== '0% 0%') return null
+    if (node.radius) return null
+
+    // The direction: to right, or to bottom, which the browser leaves out as the default.
+    const args = topLevel(m[1])
+    let across = false
+    if (args[0] === 'to right' || args[0] === '90deg') {
+      across = true
+      args.shift()
+    } else if (args[0] === 'to bottom' || args[0] === '180deg') {
+      args.shift()
+    } else if (!/^(rgba?|color)\(/.test(args[0])) return null
+
+    const bl = parseFloat(cs.borderLeftWidth) || 0
+    const bt = parseFloat(cs.borderTopWidth) || 0
+    const pad = {
+      x: rect.left + bl,
+      y: rect.top + bt,
+      w: rect.width - bl - (parseFloat(cs.borderRightWidth) || 0),
+      h: rect.height - bt - (parseFloat(cs.borderBottomWidth) || 0),
+    }
+    const length = across ? pad.w : pad.h
+
+    // The stops, each a colour and up to two positions in px or %.
+    const stops = []
+    for (const arg of args) {
+      const s = arg.match(/^(rgba?\([^)]*\)|color\([^)]*\))\s*(.*)$/)
+      if (!s) return null
+      const c = color(s[1])
+      if (!c) return null
+      const at = s[2] ? s[2].split(/\s+/) : []
+      if (at.length > 2 || at.some((t) => !/^-?[\d.]+(px|%)$/.test(t))) return null
+      if (at.length === 0) stops.push({ c, at: null })
+      for (const t of at) stops.push({ c, at: px(t, length) })
+    }
+    if (stops.length < 2) return null
+    // The positions CSS fills in: the first stop at 0, the last at the full length, the
+    // others spread evenly between their neighbours; and no stop before the one ahead.
+    if (stops[0].at === null) stops[0].at = 0
+    if (stops[stops.length - 1].at === null) stops[stops.length - 1].at = length
+    for (let i = 1; i < stops.length - 1; i++) {
+      if (stops[i].at !== null) continue
+      let j = i
+      while (stops[j].at === null) j++
+      const step = (stops[j].at - stops[i - 1].at) / (j - i + 1)
+      for (let k = i; k < j; k++) stops[k].at = stops[i - 1].at + step * (k - i + 1)
+    }
+    for (let i = 1; i < stops.length; i++) {
+      stops[i].at = Math.max(stops[i].at, stops[i - 1].at)
+    }
+
+    // The bands. Between two stops the colour must stay the same, or the edge must be
+    // hard (both stops at one place); otherwise colours blend and it stays a picture.
+    const same = (a, b) =>
+      ['r', 'g', 'b', 'a'].every((k) => Math.abs(a[k] - b[k]) < 0.002)
+    const spans = []
+    const add = (from, to, c) => {
+      from = Math.max(from, 0)
+      to = Math.min(to, length)
+      if (to - from < 0.01 || !visible(c)) return
+      const last = spans[spans.length - 1]
+      if (last && same(last.c, c) && Math.abs(last.to - from) < 0.01) last.to = to
+      else spans.push({ from, to, c })
+    }
+    add(0, stops[0].at, stops[0].c)
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (stops[i + 1].at - stops[i].at < 0.01) continue
+      if (!same(stops[i].c, stops[i + 1].c)) return null
+      add(stops[i].at, stops[i + 1].at, stops[i].c)
+    }
+    add(stops[stops.length - 1].at, length, stops[stops.length - 1].c)
+
+    // Drawn first in the box, under everything in it (sort() keeps the lowest order first).
+    return spans.map((s, i) => ({
+      type: 'box',
+      name: `${node.name} (background ${i + 1})`,
+      x: across ? pad.x + s.from : pad.x,
+      y: across ? pad.y : pad.y + s.from,
+      w: across ? s.to - s.from : pad.w,
+      h: across ? pad.h : s.to - s.from,
+      fills: [s.c],
+      children: [],
+      order: -Infinity,
+    }))
   }
 
   function paints(cs) {
@@ -896,6 +1030,7 @@ function collect() {
       const box = boxOf(el, cs, rect)
       if (!shown) {
         box.fills = []
+        box.children = [] // only the bands of its background are in it yet
         delete box.border
         delete box.shadows
         delete box.outline
@@ -1127,10 +1262,10 @@ async function exportView(browser, file, view) {
 export function viewsOf(file) {
   const html = readFileSync(file, 'utf8')
   const folder = folderOf(file)
-  const drawing = file
-    .split(sep)
-    .pop()
-    .replace(/\.html$/, '')
+  // basename, not a split on the system's separator: on Windows a path typed with
+  // forward slashes (02-swimlanes/01-sign-in.html) would otherwise keep its folder, and
+  // the frame would be named "02-swimlanes/01-sign-in" instead of "01-sign-in".
+  const drawing = basename(file, '.html')
   if (!SCREEN_FOLDERS.includes(folder)) {
     return [
       {
