@@ -3,21 +3,15 @@
 // the app shell).
 //
 // The homepage (HomepageScreen and PublicLayout, near the end of this file, with
-// portal-home.css) is the blue landing page from #17, kept as it was.
+// portal-home.css) is the blue landing page kept as it was.
 //
-// Sign in, signed out and account-not-ready share PublicFrame, which puts them on the
-// homepage's own page: its header (PublicLayout), its faces, its card and field colours
-// (portal-home.css, .portal-home--signin), with the portal's colour on the card. They first had a look of their own, after DOST-SEI's science-scholarships.ph (a
-// floating pill header, angled tabs, condensed uppercase headings, colour bands in a
-// gradient); the team asked on 7 December 2026 for them to follow the homepage, because
-// the two looked like different sites, and to keep the portal's colour (the school's red
-// on the School portal). The portal a form signs in to is also named on the card, with the
-// school's crest on the School portal (PortalName).
-//
-// Their motion follows a sliding sign-in panel the team chose as a reference: on a desktop
-// the colour panel slides across the sign-in card to switch portal, while its words and the
-// forms under it cross-fade and the portal's colour fades from one to the other. The keyframes and transitions are the pf- rules in
-// src/index.css.
+// Sign in, signed out and account-not-ready share PublicFrame, which arranges them in a
+// Claude-style split layout on the homepage's surface: the clean centered login/status
+// column on the left, and a framed motion picture panel beside it on the right looping 4
+// DOST student clips under the homepage's frosted blue glass, while retaining all initial
+// buttons and motions (pf-frame colour transition, pf-rise entrance, RiseWords
+// word-by-word clip reveal, pf-lead fade-up, sliding portal tab fill, and crossfading
+// portal forms).
 import React, { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import {
@@ -30,6 +24,7 @@ import {
   Banknote,
   BookOpen,
   Building2,
+  ChevronDown,
   FileCheck,
   GraduationCap,
   Inbox,
@@ -50,6 +45,12 @@ import dostLogo from '../assets/dost-logo.png'
 import photoLaptops from '../assets/home/photo-laptops.webp'
 import photoRobotics from '../assets/home/photo-robotics.webp'
 import photoTablet from '../assets/home/photo-tablet.webp'
+// Official DOST-SEI clips showing DOST scholars and Filipino students in academic and
+// STEM activities, looped in the motion-picture panel beside the login card.
+import videoScholarshipPrograms from '../assets/home/sei-home-scholarship-programs.webm'
+import videoCapacityBuilding from '../assets/home/sei-home-capacity-building.webm'
+import videoCommunityBuilding from '../assets/home/sei-home-community-building.webm'
+import videoLearningResources from '../assets/home/sei-home-learning-resources.webm'
 import { SCHOOL_PRIMARY_FALLBACK, SEISKOLAR_NAVY } from '../lib/brand.ts'
 import { isHexColour, readableBrandText } from '../lib/contrast.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -61,61 +62,139 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import './portal-home.css'
 
 type Portal = 'school' | 'console'
-const PORTALS: Portal[] = ['school', 'console']
 
-// The words that change with the portal. other* is what the sliding panel says while this
-// portal's form shows: it points to the other portal.
+const AUTH_VIDEOS = [
+  {
+    src: videoScholarshipPrograms,
+    caption: 'DOST-SEI Undergraduate Scholars',
+  },
+  {
+    src: videoCapacityBuilding,
+    caption: 'STEM Research & Innovation',
+  },
+  {
+    src: videoCommunityBuilding,
+    caption: 'Collaborative Workshops',
+  },
+  {
+    src: videoLearningResources,
+    caption: 'Interactive Science Labs',
+  },
+]
+
 const COPY = {
   school: {
     lead: 'Sign in with your university scholar or coordinator account',
     email: 'bea.santiago@example.test',
-    otherTitle: 'DOST staff?',
-    otherText:
-      'Regional Office, Central Office and administrator accounts sign in on the DOST console',
-    otherButton: 'DOST console',
   },
   console: {
     lead: 'Sign in with your DOST Regional, Central, or Admin account',
     email: 'ana.villareal@example.test',
-    otherTitle: 'Scholar or coordinator?',
-    otherText: "Scholars and School Coordinators sign in on their school's portal",
-    otherButton: 'School portal',
   },
 } as const
 
-// The page around the three screens is the homepage's own (PublicLayout, further down):
-// its header, with the SEIskolar mark, the theme switch and "Back to homepage", drawn in
-// ink on the homepage's pale page, then the screen centred below it. (A strip of colour
-// behind the header, first a photo under the hero's blue glass and then flat, was taken
-// out when the team found it off, 7 December 2026.) The faces, the card's frame and the
-// field colours come from portal-home.css
-// (.portal-home--signin), so the sign-in screens and the homepage read as one site.
-// The portal's colour (--pf-fill, set here) is the school's own colour on the School
-// portal (CIT-U's maroon) and Ledger Navy on the DOST console: the team asked to keep the
-// school's red when the screens moved to the homepage's look (7 December 2026). It paints
-// the card's colour panel, the chosen portal tab and the main buttons, flat, in both
-// themes, and
-// index.css registers it as a colour, so a portal switch fades it from one to the other.
+// Framed motion-picture panel beside the login card (matching Claude's split auth page):
+// loops through the 4 DOST student clips under the homepage's frosted blue glass.
+function AuthMotionPanel() {
+  const [active, setActive] = useState(0)
+  const [still] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([])
+
+  useEffect(() => {
+    if (still) return
+    const timer = window.setInterval(() => {
+      setActive((i) => (i + 1) % AUTH_VIDEOS.length)
+    }, 7500)
+    return () => window.clearInterval(timer)
+  }, [still])
+
+  useEffect(() => {
+    videoRefs.current.forEach((el, i) => {
+      if (!el) return
+      if (still) {
+        el.pause()
+        return
+      }
+      if (i === active) {
+        el.currentTime = 0
+        el.play().catch(() => {})
+      }
+    })
+  }, [active, still])
+
+  return (
+    <aside
+      aria-label="DOST-SEI scholars in action"
+      className="pf-video-backdrop hidden flex-col justify-between rounded-[1.5rem] border border-border/50 p-7 text-[#f7fbff] shadow-[0_18px_48px_rgb(5_32_72/0.16)] md:flex md:h-[min(calc(100dvh-8.5rem),39rem)] lg:p-8"
+    >
+      {AUTH_VIDEOS.map(({ src }, i) => (
+        <video
+          key={src}
+          ref={(el) => {
+            videoRefs.current[i] = el
+          }}
+          src={src}
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          data-active={i === active ? '' : undefined}
+          onEnded={() => {
+            if (!still && i === active) {
+              setActive((cur) => (cur + 1) % AUTH_VIDEOS.length)
+            }
+          }}
+        />
+      ))}
+
+      <div className="relative z-10 flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-xs font-semibold tracking-wide text-white backdrop-blur-sm">
+          DOST-SEI Undergraduate Scholars
+        </span>
+      </div>
+
+      <div className="relative z-10 max-w-md space-y-2.5">
+        <p className="font-heading text-[1.6rem] leading-[1.14] font-bold tracking-[-0.025em] text-white lg:text-[1.95rem]">
+          Submit and track your{' '}
+          <span className="portal-home__emph">scholarship requirements</span>
+        </p>
+        <p className="text-sm leading-relaxed text-white/90">
+          Periodic Reports, verification status, stipend releases, and tuition remittances
+          in one portal.
+        </p>
+      </div>
+    </aside>
+  )
+}
+
+// Shared public auth layout: Claude-style 2-column split on the homepage's surface
+// (left: clean centered login/status column; right: natural-colour DOST student motion
+// picture card), sized and centred so the whole screen fits without scrolling.
 function PublicFrame({
   portal,
-  wide = false,
+  showVideo = true,
   children,
 }: {
   portal: Portal
-  wide?: boolean
+  showVideo?: boolean
   children: React.ReactNode
 }) {
   const { data, theme } = useStore()
   const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
-  // In dark mode the console's Ledger Navy all but vanished on the homepage's dark navy
-  // card (about 1.2:1), so it takes a brighter navy there that still holds white text at
-  // 6:1 and stands apart from the card at about 2.6:1.
   const chosen =
     portal === 'console'
       ? theme === 'dark'
@@ -124,124 +203,90 @@ function PublicFrame({
       : isHexColour(citu?.primaryColor)
         ? citu.primaryColor
         : SCHOOL_PRIMARY_FALLBACK
-  // White text sits on this fill, so a pale school colour gives way to the darker shade of
-  // it that reads (CIT-U's maroon and Ledger Navy are used as they are).
   const fill = readableBrandText(chosen).color
 
   return (
     <PublicLayout>
       <div
-        className="pf-frame flex flex-col items-center px-4 pt-6 pb-12 sm:pt-8"
+        className="pf-frame mx-auto flex w-full max-w-[82rem] flex-1 flex-col justify-between px-5 md:px-8"
         style={{ '--pf-fill': fill } as React.CSSProperties}
       >
         <div
           className={cn(
-            'pf-rise flex w-full max-w-[27rem] flex-col items-center gap-5',
-            wide && 'md:max-w-[56rem]',
+            'pf-rise my-auto grid w-full grid-cols-1 items-center gap-8 py-2',
+            showVideo && 'md:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]',
           )}
         >
-          {children}
+          <div className="flex flex-col items-center justify-center">
+            <div className="flex w-full max-w-[22.5rem] flex-col items-center">
+              {children}
+            </div>
+          </div>
+
+          {showVideo && (
+            <div className="hidden md:block">
+              <AuthMotionPanel />
+            </div>
+          )}
         </div>
+
+        <footer className="pb-4 pt-1 text-center text-[0.75rem] leading-[1.5] text-muted-foreground">
+          <p>
+            SEIskolar interactive prototype for DOST-SEI scholars. Demo data stays in your{' '}
+            <a
+              href="#/home"
+              className="font-medium text-foreground underline underline-offset-4 hover:text-primary-text"
+            >
+              browser
+            </a>
+            .
+          </p>
+        </footer>
       </div>
     </PublicLayout>
   )
 }
 
-// The card: a pale edge, a soft neutral shadow and a 20px radius. The shadow was the
-// homepage panel's blue one until the unslop pass (unslop by @heydamir, 8 December 2026),
-// which keeps shadows neutral and small. bg-card and border take the homepage's colours
-// from .portal-home--signin.
-const CARD =
-  'w-full overflow-hidden rounded-[1.25rem] border bg-card text-card-foreground shadow-[0_8px_24px_rgb(0_0_0/0.06)] dark:shadow-[0_12px_32px_rgb(0_0_0/0.4)]'
-
-// The portal a form signs in to, named at the top of the card with its mark: the school's
-// crest and name on the School portal, SEIskolar's mark on the DOST console.
-function PortalName({ portal }: { portal: Portal }) {
+// Centered portal emblem and name at the top of the auth column.
+function PortalBadge({ portal }: { portal: Portal }) {
   const { data } = useStore()
   const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const name = portal === 'console' ? 'DOST-SEI Console' : citu.name
   return (
-    <div className="flex items-center gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full border bg-white p-1.5">
+    <div className="mb-3 flex flex-col items-center gap-1.5 text-center">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-white p-1.5 shadow-xs">
         <Mark
           kind={portal === 'console' ? 'seiskolar' : 'school'}
           primary={citu.primaryColor}
           accent={citu.accentColor}
         />
       </span>
-      <div className="min-w-0 leading-tight">
-        <p className="truncate text-xs text-muted-foreground">
-          {portal === 'console'
-            ? 'DOST-SEI Regional & Central Console'
-            : 'Scholar Portal · Powered by SEIskolar'}
-        </p>
-        <p className="line-clamp-2 text-sm font-semibold">
-          {portal === 'console' ? 'SEIskolar' : citu.name}
-        </p>
-      </div>
+      <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+        {name}
+      </span>
     </div>
   )
 }
 
 // A heading's words, each rising into place from behind its own lower edge, one after
-// another (pf-word in index.css). The animation replays whenever the heading comes into
-// view: on first load, when it is remounted, and when its panel or form turns active.
-// Screen readers get the heading once, whole, from the hidden copy; the split words are
-// hidden from them.
+// another (pf-word in index.css). The parent heading provides aria-label={text}, while
+// the animated word spans remain aria-hidden so screen readers hear the heading once.
 function RiseWords({ text }: { text: string }) {
   return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">
-        {text.split(' ').map((word, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && ' '}
-            <span className="pf-word">
-              <span style={{ '--i': i } as React.CSSProperties}>{word}</span>
-            </span>
-          </React.Fragment>
-        ))}
-      </span>
-    </>
+    <span aria-hidden="true">
+      {text.split(' ').map((word, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && ' '}
+          <span className="pf-word">
+            <span style={{ '--i': i } as React.CSSProperties}>{word}</span>
+          </span>
+        </React.Fragment>
+      ))}
+    </span>
   )
 }
 
-// A colour band's contents: the screen's heading, in the homepage's Raleway Bold and sentence
-// case, and one line. No icon tile beside the heading: the team found a frosted
-// icon square there generic, and the heading carries the band on its own.
-function BandHeading({ title, lead }: { title: string; lead: React.ReactNode }) {
-  return (
-    <div className="relative px-6 pt-5 pb-4">
-      <h1 className="text-[2rem] leading-[1.1] font-bold tracking-[-0.03em]">
-        <RiseWords text={title} />
-      </h1>
-      <p className="pf-lead mt-2 text-sm text-white/85">{lead}</p>
-    </div>
-  )
-}
-
-// A card topped by a flat band in the portal's colour. The body follows on the card.
-function PublicCard({
-  title,
-  lead,
-  children,
-}: {
-  title: string
-  lead: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <section className={CARD}>
-      <div className="relative bg-(--pf-fill) text-white">
-        <BandHeading title={title} lead={lead} />
-      </div>
-      {children}
-    </section>
-  )
-}
-
-// The School portal / DOST console switch on phones and tablets: two round tabs, the
-// chosen one filled with the portal's colour (white text) by a fill that slides across,
-// the other ink text in a pale outline.
+// The School portal / DOST console pill switch with sliding colour fill (.pf-tab-fill).
 function PortalTabs({
   portal,
   onChange,
@@ -250,13 +295,20 @@ function PortalTabs({
   onChange: (p: Portal) => void
 }) {
   const tab =
-    'relative z-10 h-11 w-36 flex-none rounded-full border-border bg-transparent px-0 text-sm font-semibold text-foreground transition-colors duration-300 hover:text-foreground data-active:border-transparent data-active:bg-transparent data-active:text-white data-active:shadow-none dark:border-border dark:text-foreground dark:data-active:border-transparent dark:data-active:bg-transparent dark:data-active:text-white'
+    'relative z-10 h-full w-full rounded-full border-0 bg-transparent px-3 py-0 text-[0.8125rem] font-semibold text-foreground shadow-none transition-colors duration-300 hover:text-foreground data-[state=active]:!border-transparent data-[state=active]:!bg-transparent data-[state=active]:!text-white data-[state=active]:!shadow-none aria-selected:!text-white dark:text-foreground dark:data-[state=active]:!border-transparent dark:data-[state=active]:!bg-transparent dark:data-[state=active]:!text-white'
   return (
-    <Tabs value={portal} onValueChange={(v) => onChange(v as Portal)}>
-      <TabsList aria-label="Portal" className="relative h-auto gap-3 bg-transparent p-0">
+    <Tabs
+      value={portal}
+      onValueChange={(v) => onChange(v as Portal)}
+      className="mb-5 w-full"
+    >
+      <TabsList
+        aria-label="Portal"
+        className="relative grid h-10 w-full grid-cols-2 rounded-full border border-border bg-(--home-chip) p-1 group-data-horizontal/tabs:h-10"
+      >
         <span
           aria-hidden="true"
-          className="pf-tab-fill absolute inset-y-0 left-0 w-36 rounded-full bg-(--pf-fill)"
+          className="pf-tab-fill absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-(--pf-fill) shadow-xs"
           data-portal={portal}
         />
         <TabsTrigger value="school" className={tab}>
@@ -270,22 +322,27 @@ function PortalTabs({
   )
 }
 
-// The main button on these cards: full width, 10px corners like every control in the
-// portal, the label centred. It was a pill with a round arrow at its end until the unslop
-// pass (8 December 2026), which keeps pills for chips and tabs and drops the arrow circle
-// as decoration. It still presses in a little (active:scale), as the reel's buttons do.
-const PILL = 'h-12 w-full rounded-[10px] text-base font-semibold active:scale-[0.98]'
+const AUTH_PRIMARY_BTN =
+  'h-11 w-full rounded-[10px] bg-(--pf-fill) text-[0.9375rem] font-bold text-white shadow-none hover:bg-(--pf-fill) hover:opacity-90 active:scale-[0.98]'
+const AUTH_INPUT =
+  'h-11 rounded-[10px] border-(--home-field-edge) bg-(--home-field) px-3.5 text-base transition-[border-color,box-shadow] duration-200 focus-visible:border-primary-text focus-visible:ring-4 focus-visible:ring-primary-text/20 md:text-sm'
 
-// One portal's sign-in form, with its own fields, so switching portal never carries typed
-// text across. Its field ids carry the portal, because both forms are on the page at once.
-function SignInForm({ portal }: { portal: Portal }) {
-  const { signInAsRole } = useStore()
+export function SignInScreen() {
+  const { route, session, setPortalPreview, signInAsRole } = useStore()
+  const portal: Portal =
+    (route.params.portal || session.portalPreview) === 'console' ? 'console' : 'school'
   const copy = COPY[portal]
-  const id = (name: string) => `signin-${portal}-${name}`
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+
+  const switchPortal = (next: Portal) => {
+    setEmail('')
+    setPassword('')
+    setErrorMsg('')
+    setPortalPreview(next)
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -332,221 +389,138 @@ function SignInForm({ portal }: { portal: Portal }) {
           },
         ]
 
-  const field =
-    'h-11 rounded-[10px] px-3.5 transition-[border-color,box-shadow] duration-200 focus-visible:border-primary-text focus-visible:ring-4 focus-visible:ring-primary-text/20'
+  const id = (name: string) => `signin-${portal}-${name}`
 
   return (
-    <>
-      <div className="px-6 pt-5 md:px-8 md:pt-8">
-        <PortalName portal={portal} />
-      </div>
+    <PublicFrame portal={portal}>
+      <PortalBadge portal={portal} />
+      <PortalTabs portal={portal} onChange={switchPortal} />
 
-      {/* On a desktop the heading sits on the form's half; on phones the band carries it. */}
-      <div className="hidden px-8 pt-5 md:block">
-        <h1 className="text-[2.5rem] leading-[1.1] font-bold tracking-[-0.03em] text-foreground">
-          <RiseWords text="Sign in" />
-        </h1>
-        <p className="pf-lead mt-2 text-sm text-muted-foreground">{copy.lead}</p>
-      </div>
-
-      <form
-        className="space-y-4 px-6 pt-5 pb-5 md:px-8"
-        onSubmit={handleSubmit}
-        noValidate
-      >
-        {errorMsg && (
-          <Alert
-            variant="destructive"
-            role="alert"
-            id={id('error')}
-            className="animate-in duration-300 fade-in-0 slide-in-from-top-2"
+      <div key={portal} className="pf-form w-full">
+        <div className="flex flex-col items-center text-center">
+          <h1
+            aria-label="Sign in"
+            className="text-[1.875rem] leading-[1.1] font-bold tracking-[-0.03em] text-foreground sm:text-[2.125rem]"
           >
-            <AlertCircle className="size-4" />
-            <AlertTitle>Sign-in failed</AlertTitle>
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="space-y-1.5">
-          <Label htmlFor={id('email')}>Email</Label>
-          <Input
-            id={id('email')}
-            type="email"
-            autoComplete="username"
-            className={field}
-            placeholder={copy.email}
-            aria-invalid={errorMsg ? true : undefined}
-            aria-describedby={errorMsg ? id('error') : undefined}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+            <RiseWords text="Sign in" />
+          </h1>
+          <p className="pf-lead mt-1.5 text-sm text-muted-foreground">{copy.lead}</p>
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor={id('password')}>Password</Label>
-          <Input
-            id={id('password')}
-            type="password"
-            autoComplete="current-password"
-            className={field}
-            aria-invalid={errorMsg ? true : undefined}
-            aria-describedby={
-              errorMsg ? `${id('error')} ${id('password-hint')}` : id('password-hint')
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {/* The prototype's hint lives under the field, not in it: a placeholder
-              disappears as soon as someone starts typing. */}
-          <p id={id('password-hint')} className="text-xs text-muted-foreground">
-            Any password works in this prototype. Type “wrong” to see the error.
-          </p>
-        </div>
+        <form className="mt-5 w-full space-y-3.5" onSubmit={handleSubmit} noValidate>
+          {errorMsg && (
+            <Alert
+              variant="destructive"
+              role="alert"
+              id={id('error')}
+              className="py-2.5 animate-in duration-300 fade-in-0 slide-in-from-top-2"
+            >
+              <AlertCircle className="size-4" />
+              <AlertTitle>Sign-in failed</AlertTitle>
+              <AlertDescription>{errorMsg}</AlertDescription>
+            </Alert>
+          )}
 
-        <Button type="submit" className={cn(PILL, 'mt-2')}>
-          Sign in
-        </Button>
-      </form>
+          <div className="space-y-1.5">
+            <Label htmlFor={id('email')} className="text-[0.8125rem] font-medium">
+              Email
+            </Label>
+            <Input
+              id={id('email')}
+              type="email"
+              autoComplete="username"
+              autoFocus
+              className={AUTH_INPUT}
+              placeholder={copy.email}
+              aria-invalid={errorMsg ? true : undefined}
+              aria-describedby={errorMsg ? id('error') : undefined}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
 
-      {/* A plain hairline between the form and the prototype accounts. A graduation cap
-          sat in its middle until the unslop pass removed it as decoration. */}
-      <div aria-hidden="true" className="mx-6 h-px bg-border md:mx-8" />
+          <div className="space-y-1.5">
+            <Label htmlFor={id('password')} className="text-[0.8125rem] font-medium">
+              Password
+            </Label>
+            <Input
+              id={id('password')}
+              type="password"
+              autoComplete="current-password"
+              className={AUTH_INPUT}
+              placeholder="••••••••"
+              aria-invalid={errorMsg ? true : undefined}
+              aria-describedby={
+                errorMsg ? `${id('error')} ${id('password-hint')}` : id('password-hint')
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <p id={id('password-hint')} className="text-xs text-muted-foreground">
+              Any password works in this prototype. Type “wrong” to see the error.
+            </p>
+          </div>
 
-      <div className="space-y-3 px-6 pt-3 pb-6 md:px-8 md:pb-8">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-bold">Prototype accounts</h2>
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto px-0 text-xs text-muted-foreground"
-            onClick={() => {
-              setEmail(copy.email)
-              setPassword('wrong')
-              setErrorMsg('Wrong email or password.')
-            }}
-          >
-            Preview wrong password
+          <Button type="submit" className={cn(AUTH_PRIMARY_BTN, 'mt-0.5')}>
+            Sign in
           </Button>
-        </div>
-        <ul className="space-y-1.5">
-          {quickAccounts.map((a) => (
-            <li key={a.label}>
+        </form>
+
+        <div aria-hidden="true" className="my-4 h-px w-full bg-border" />
+
+        <div className="w-full space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-foreground">Prototype accounts</h2>
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto px-0 text-xs text-muted-foreground"
+              onClick={() => {
+                setEmail(copy.email)
+                setPassword('wrong')
+                setErrorMsg('Wrong email or password.')
+              }}
+            >
+              Preview wrong password
+            </Button>
+          </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
-                className="h-auto min-h-10 w-full justify-between gap-3 py-2 pr-3 pl-4 font-medium whitespace-normal hover:border-primary-text/40 active:scale-[0.98]"
-                onClick={a.signIn}
+                className="h-11 w-full justify-between gap-3 rounded-[10px] border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs hover:border-primary-text/40 hover:bg-(--home-chip) active:scale-[0.99] dark:bg-(--home-panel) dark:hover:bg-(--home-chip)"
               >
-                <span className="text-left">{a.label}</span>
-                {/* A quiet arrow in the muted text colour; it nudges on hover. */}
-                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-200 ease-out group-hover/button:translate-x-0.5 group-hover/button:-translate-y-0.5" />
+                <span>Select a prototype account</span>
+                <ChevronDown className="size-4 text-muted-foreground" />
               </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
-  )
-}
-
-export function SignInScreen() {
-  const { route, session, data, setPortalPreview } = useStore()
-  const portal: Portal =
-    (route.params.portal || session.portalPreview) === 'console' ? 'console' : 'school'
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
-
-  // After a switch from the sliding panel's button, the button that was pressed fades out
-  // with its layer, so focus moves to the new form's email field instead of being lost.
-  const focusEmail = useRef(false)
-  useEffect(() => {
-    if (!focusEmail.current) return
-    focusEmail.current = false
-    document.getElementById(`signin-${portal}-email`)?.focus({ preventScroll: true })
-  }, [portal])
-
-  return (
-    <PublicFrame portal={portal} wide>
-      <div className="md:hidden">
-        <PortalTabs portal={portal} onChange={setPortalPreview} />
-      </div>
-
-      <section className={cn(CARD, 'relative md:grid md:min-h-[38rem] md:grid-cols-2')}>
-        {/* The colour panel, flat, in the portal's colour: the band at the top of the card on
-            phones; on a desktop the half of the card over the portal that is not showing,
-            sliding across on a switch. */}
-        <div
-          className={cn(
-            'pf-panel relative bg-(--pf-fill) text-white md:absolute md:inset-y-0 md:left-1/2 md:z-10 md:w-1/2',
-            portal === 'console' && 'md:-translate-x-full',
-          )}
-        >
-          <div className="md:hidden">
-            {/* Keyed by portal, so a tab switch replays the heading and its line. */}
-            <BandHeading key={portal} title="Sign in" lead={COPY[portal].lead} />
-          </div>
-          <div className="relative hidden h-full md:grid">
-            {PORTALS.map((p) => {
-              const other: Portal = p === 'school' ? 'console' : 'school'
-              return (
-                <div
-                  key={p}
-                  className="pf-invite flex flex-col items-center justify-center gap-4 px-10 text-center [grid-area:1/1]"
-                  data-active={p === portal}
-                  data-side={p}
-                  inert={p !== portal}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={6}
+              className="rounded-[12px] p-1.5"
+            >
+              {quickAccounts.map((a) => (
+                <DropdownMenuItem
+                  key={a.label}
+                  className="cursor-pointer justify-between gap-3 rounded-[8px] px-3 py-2.5 text-sm font-medium"
+                  onSelect={a.signIn}
                 >
-                  <span className="grid size-16 place-items-center rounded-full bg-white p-2.5 shadow-sm">
-                    <Mark
-                      kind={other === 'console' ? 'seiskolar' : 'school'}
-                      primary={citu.primaryColor}
-                      accent={citu.accentColor}
-                    />
-                  </span>
-                  <h2 className="text-[1.75rem] leading-[1.15] font-bold tracking-[-0.03em] text-balance">
-                    <RiseWords text={COPY[p].otherTitle} />
-                  </h2>
-                  <p className="pf-lead max-w-[18rem] text-sm text-white/85">
-                    {COPY[p].otherText}
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="mt-2 h-11 gap-2 rounded-[10px] border-white/70 bg-transparent px-5 text-sm font-semibold text-white hover:border-white hover:bg-white/10 hover:text-white focus-visible:border-white focus-visible:ring-white/60 active:scale-[0.97] dark:border-white/70 dark:bg-transparent dark:hover:bg-white/10"
-                    onClick={() => {
-                      focusEmail.current = true
-                      setPortalPreview(other)
-                    }}
-                  >
-                    {COPY[p].otherButton}
-                    <ArrowRight className="size-4" />
-                  </Button>
-                </div>
-              )
-            })}
-          </div>
+                  <span>{a.label}</span>
+                  <ArrowUpRight className="size-4 text-muted-foreground" />
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-
-        {/* The two forms: the School portal's on the left half, the DOST console's on the
-            right. Only the chosen portal's form shows on phones. */}
-        {PORTALS.map((p) => (
-          <div
-            key={p}
-            className={cn(
-              'pf-form md:row-start-1',
-              p === 'school' ? 'md:col-start-1' : 'md:col-start-2',
-            )}
-            data-active={p === portal}
-            inert={p !== portal}
-          >
-            <SignInForm portal={p} />
-          </div>
-        ))}
-      </section>
+      </div>
     </PublicFrame>
   )
 }
 
-// Where signing out lands (StoreContext's signOut): it confirms the person is signed out
-// of which portal, and takes them back to that portal's sign-in.
+// Where signing out lands (StoreContext's signOut): centered single-column layout without
+// the video panel while retaining the initial button and animations.
 export function SignedOutScreen() {
   const { route, session, data, setPortalPreview } = useStore()
   const portal: Portal =
@@ -556,17 +530,30 @@ export function SignedOutScreen() {
     portal === 'console' ? 'the DOST console' : `the ${citu.name} Scholar Portal`
 
   return (
-    <PublicFrame portal={portal}>
-      <PublicCard title="Signed out" lead={`You signed out of ${where}`}>
-        <div className="space-y-5 px-6 pt-6 pb-6">
-          <p className="text-sm text-muted-foreground">
-            Anyone who uses this device next has to sign in to see your account.
-          </p>
-          <Button className={PILL} onClick={() => setPortalPreview(portal)}>
-            Sign in again
-          </Button>
-        </div>
-      </PublicCard>
+    <PublicFrame portal={portal} showVideo={false}>
+      <PortalBadge portal={portal} />
+
+      <div className="flex flex-col items-center text-center">
+        <h1
+          aria-label="You’re signed out"
+          className="text-[1.875rem] leading-[1.1] font-bold tracking-[-0.03em] text-foreground sm:text-[2.125rem]"
+        >
+          <RiseWords text="You’re signed out" />
+        </h1>
+        <p className="pf-lead mt-2 text-sm text-muted-foreground">
+          You signed out of {where}.
+        </p>
+      </div>
+
+      <div className="mt-5 w-full rounded-[12px] border border-border bg-(--home-panel) px-4 py-3.5 text-center text-sm text-muted-foreground">
+        Anyone who uses this device next has to sign in to see your account.
+      </div>
+
+      <div className="mt-5 w-full">
+        <Button className={AUTH_PRIMARY_BTN} onClick={() => setPortalPreview(portal)}>
+          Sign in again
+        </Button>
+      </div>
     </PublicFrame>
   )
 }
@@ -576,31 +563,40 @@ export function NoAccessScreen() {
 
   return (
     <PublicFrame portal="school">
-      <PublicCard
-        title="Your account isn't ready yet"
-        lead={
-          <>
-            Signed in as{' '}
-            <span className="font-mono text-xs break-all">
-              {session.email || 'bea.santiago@example.test'}
-            </span>
-          </>
-        }
-      >
-        <div className="space-y-5 px-6 pt-6 pb-6">
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <p className="text-foreground">
-              Your account has no role, region or school yet, so there is nothing to show
-              you.
-            </p>
-            <p>Your DOST Regional Office sets up scholar accounts.</p>
-          </div>
-          <Button variant="outline" className={PILL} onClick={() => signOut('school')}>
-            <LogOut className="size-4" />
-            Sign out
-          </Button>
-        </div>
-      </PublicCard>
+      <PortalBadge portal="school" />
+
+      <div className="flex flex-col items-center text-center">
+        <h1
+          aria-label="Your account isn't ready yet"
+          className="text-[1.875rem] leading-[1.12] font-bold tracking-[-0.03em] text-foreground sm:text-[2.125rem]"
+        >
+          <RiseWords text="Your account isn't ready yet" />
+        </h1>
+        <p className="pf-lead mt-2 text-sm text-muted-foreground">
+          Signed in as{' '}
+          <span className="font-mono text-xs break-all text-foreground">
+            {session.email || 'bea.santiago@example.test'}
+          </span>
+        </p>
+      </div>
+
+      <div className="mt-5 w-full space-y-2 rounded-[12px] border border-border bg-(--home-panel) p-4 text-left text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">
+          Your account has no role, region or school yet, so there is nothing to show you.
+        </p>
+        <p>Your DOST Regional Office sets up scholar accounts.</p>
+      </div>
+
+      <div className="mt-5 w-full">
+        <Button
+          variant="outline"
+          className="h-11 w-full rounded-[10px] border-border bg-card text-[0.9375rem] font-semibold text-foreground shadow-2xs hover:border-primary-text/40 hover:bg-(--home-chip) active:scale-[0.98] dark:bg-(--home-panel) dark:hover:bg-(--home-chip)"
+          onClick={() => signOut('school')}
+        >
+          <LogOut className="size-4" />
+          Sign out
+        </Button>
+      </div>
     </PublicFrame>
   )
 }

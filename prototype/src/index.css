@@ -497,37 +497,19 @@
   translate: -2rem 0;
 }
 
-/* The two forms. On phones and tablets only the chosen portal's form is in the card, and it
-   fades in. On a desktop both are in place, one under the panel, and the one the panel
-   uncovers fades up as the panel passes it. */
-.pf-form[data-active='false'] {
-  display: none;
-}
-.pf-form[data-active='true'] {
-  animation: pf-fade 400ms ease-out both;
-}
-@media (width >= 48rem) {
-  .pf-form {
-    --pf-text-delay: 380ms;
-    transition: opacity 300ms ease-in;
-  }
-  .pf-form[data-active='false'] {
-    display: block;
-    opacity: 0;
-  }
-  .pf-form[data-active='true'] {
-    animation: none;
-    transition: opacity 450ms ease-out 300ms;
-  }
+/* Form & auth view cross-fade when switching portals or auth modes (magic / password / sso). */
+.pf-form {
+  --pf-text-delay: 140ms;
+  animation: pf-fade 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* The angled tabs' colour fill (phones and tablets) slides under the chosen tab. Each tab
-   is 9rem wide with a 0.75rem gap, so the second tab starts 9.75rem in. */
+/* The portal tabs' colour fill slides smoothly under the chosen portal across the 2-column
+   pill track (4px inset on each edge, so translating 100% aligns symmetrically). */
 .pf-tab-fill {
   transition: translate 500ms cubic-bezier(0.7, 0, 0.2, 1);
 }
 .pf-tab-fill[data-portal='console'] {
-  translate: 9.75rem 0;
+  translate: 100% 0;
 }
 
 /* The loading screen before the homepage (HomeIntro in PublicScreens.tsx), after the
@@ -595,6 +577,52 @@
   }
   .pf-intro {
     animation-delay: 1900ms;
+  }
+}
+
+/* Post-login transition into the dashboard (~1.65s total):
+   - 0%..28% (~462ms): smoothly fades in over the sign-in page before the route swaps
+   - 28%..58% (~495ms): stays 100% opaque while the dashboard mounts silently behind it
+   - 58%..100% (~693ms): smoothly fades out into the dashboard */
+@keyframes pf-login-overlay {
+  0% {
+    opacity: 0;
+  }
+  28%,
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pf-login-brand {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  32%,
+  58% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+.pf-login-overlay {
+  animation: pf-login-overlay 1650ms ease-in-out both;
+}
+.pf-login-brand {
+  animation: pf-login-brand 1650ms ease-in-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-login-overlay {
+    animation-duration: 750ms;
+  }
+  .pf-login-brand {
+    animation: pf-login-overlay 750ms ease-in-out both;
   }
 }
 
