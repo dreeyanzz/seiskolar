@@ -658,6 +658,52 @@
   animation: none;
 }
 
+/* The clip panel beside the sign-in card on a desktop (AuthMotionPanel in
+   PublicScreens.tsx, from #21). The clips are stacked, and the one on screen fades in over
+   the last in 1.2s; the last one disappears only after that, so no gap shows between them.
+   They keep their own colours, with a dark wash at the bottom so the white headline over
+   them reads. */
+.pf-video-backdrop {
+  position: relative;
+  overflow: hidden;
+  background: #0b1728;
+}
+
+.pf-video-backdrop video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0s linear 1.2s;
+}
+
+.pf-video-backdrop video[data-active] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 1.2s ease-in-out;
+}
+
+.pf-video-backdrop::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgb(0 0 0 / 68%) 0%,
+    rgb(0 0 0 / 24%) 40%,
+    transparent 70%
+  );
+  content: '';
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-video-backdrop video {
+    transition: none;
+  }
+}
+
 .portal-home__signin {
   max-width: 33rem;
   margin-inline: auto;
