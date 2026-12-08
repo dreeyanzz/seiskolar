@@ -1,9 +1,10 @@
-import React, { Suspense, lazy, useEffect } from 'react'
+import React, { Suspense, lazy, useEffect, useRef } from 'react'
 import { StoreProvider, useStore } from './context/StoreContext.jsx'
 import { ALL_SCREENS } from './data/initialState.js'
 import { AppShell } from './components/AppShell.tsx'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import dostLogo from './assets/dost-logo.png'
 import {
   HomepageScreen,
   SignInScreen,
@@ -132,8 +133,74 @@ const SCREEN_MAP = {
   'admin-regions': { comp: AdminRegions, nav: 'admin-regions' },
 }
 
+// The moment after signing in (from #21): a page-coloured cover with the DOST emblem,
+// "SEIskolar" and who is signing in fades in over the sign-in page, stays while the
+// dashboard replaces it underneath (signInAsRole in StoreContext.jsx waits 640ms, 320ms
+// with reduced motion, before it swaps), then fades out onto the dashboard. Its keyframes
+// are .pf-login-overlay and .pf-login-brand in index.css. It clears itself when its
+// animation ends, or after 1.9s if the animation never reports its end. A screen reader
+// hears "Signing in as" and the name, once.
+function LoginTransition({ splash, onDone }) {
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => onDoneRef.current(), 1900)
+    return () => window.clearTimeout(timer)
+  }, [splash.id])
+
+  return (
+    <div
+      key={splash.id}
+      role="status"
+      aria-live="polite"
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onDoneRef.current()
+      }}
+      className="pf-login-overlay pointer-events-auto fixed inset-0 z-100 grid place-items-center bg-background px-6"
+    >
+      <span className="sr-only">Signing in as {splash.who}</span>
+      <div
+        aria-hidden="true"
+        className="pf-login-brand flex flex-col items-center gap-4 text-center"
+      >
+        {/* The emblem sits on a white tile in both themes, as in the homepage's header.
+            It used to drop the logo's white backing with a blend mode (multiply, and
+            screen with the colours inverted in dark mode), but the brand's animation
+            transforms it, which isolates the blend, so dark mode showed a black square. */}
+        <span className="rounded-2xl bg-white p-2.5 shadow-sm">
+          <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
+            <img
+              src={dostLogo}
+              alt=""
+              className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2"
+            />
+          </span>
+        </span>
+        <div className="space-y-1">
+          <p className="font-display text-xl leading-snug font-bold text-foreground sm:text-2xl">
+            SEIskolar
+          </p>
+          <p className="text-[0.6875rem] font-medium tracking-[0.2em] text-muted-foreground uppercase">
+            {splash.who} · {splash.roleLabel}
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function RouterView() {
-  const { activeRole, session, theme, route, resetTick, data } = useStore()
+  const {
+    activeRole,
+    session,
+    theme,
+    route,
+    resetTick,
+    loginSplash,
+    clearLoginSplash,
+    data,
+  } = useStore()
   const screenId = route.screen
   const routeKey = `${resetTick}-${screenId}-${route.params.req || ''}-${route.params.filingId || ''}-${route.params.batchId || ''}-${route.params.tab || ''}`
 
@@ -207,6 +274,7 @@ function RouterView() {
   return (
     <>
       {content}
+      {loginSplash && <LoginTransition splash={loginSplash} onDone={clearLoginSplash} />}
       {/* Toasts show at the top centre, just below the 56px sticky header: on phones they
           never cover the pinned "File it" bar, and on a desktop they never cover the
           checker's decision card or a batch's Send button at the bottom right (the

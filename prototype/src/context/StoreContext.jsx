@@ -3,6 +3,7 @@ import React, {
   useContext,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
 } from 'react'
 import { flushSync } from 'react-dom'
@@ -84,6 +85,10 @@ export function StoreProvider({ children }) {
   const [theme, setTheme] = useState(loadSavedTheme)
   const [route, setRoute] = useState(parseHash)
   const [resetTick, setResetTick] = useState(0)
+  const [loginSplash, setLoginSplash] = useState(null)
+  const loginTimerRef = useRef(null)
+
+  useEffect(() => () => window.clearTimeout(loginTimerRef.current), [])
 
   useEffect(() => {
     try {
@@ -245,18 +250,41 @@ export function StoreProvider({ children }) {
     }
     const role = ROLES[roleId]
     if (!role) return
-    setSession({
-      roleId: role.id,
-      portalPreview: role.portal,
-      who: role.who,
-      email: role.email,
-    })
-    navigate(extra.targetScreen || role.homeScreen, extra.targetParams || {})
+    const commitLogin = () => {
+      setSession({
+        roleId: role.id,
+        portalPreview: role.portal,
+        who: role.who,
+        email: role.email,
+      })
+      navigate(extra.targetScreen || role.homeScreen, extra.targetParams || {})
+    }
+
+    if (!session.roleId) {
+      // Fade in the DOST splash over the current page first, then swap to the dashboard
+      // once the backdrop is guaranteed 100% opaque (640ms vs 462ms fade-in, or 320ms
+      // with reduced motion) so there is zero bleed-through during the route swap.
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.clearTimeout(loginTimerRef.current)
+      setLoginSplash({
+        id: Date.now(),
+        who: role.who,
+        roleLabel: role.what,
+      })
+      loginTimerRef.current = window.setTimeout(commitLogin, reduce ? 320 : 640)
+      return
+    }
+
+    commitLogin()
   }
+
+  const clearLoginSplash = () => setLoginSplash(null)
 
   // Signing out lands on "You're signed out", which confirms it and offers to sign in
   // again, instead of dropping the person back on a blank sign-in form.
   const signOut = (portal = activeRole?.portal || 'school') => {
+    window.clearTimeout(loginTimerRef.current)
+    setLoginSplash(null)
     setSession({
       roleId: null,
       portalPreview: portal,
@@ -1183,6 +1211,8 @@ export function StoreProvider({ children }) {
         toggleTheme,
         route,
         resetTick,
+        loginSplash,
+        clearLoginSplash,
         showToast,
         navigate,
         signInAsRole,

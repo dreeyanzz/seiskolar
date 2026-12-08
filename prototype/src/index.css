@@ -598,6 +598,56 @@
   }
 }
 
+/* The moment after signing in (LoginTransition in App.jsx, from #21), about 1.65s:
+   - 0% to 28% (about 460ms): a page-coloured cover with the DOST emblem fades in over
+     the sign-in page;
+   - 28% to 58% (about 500ms): it stays fully opaque while the dashboard replaces the
+     sign-in page behind it (signInAsRole in StoreContext.jsx swaps at 640ms), so the
+     swap never shows;
+   - 58% to 100% (about 690ms): it fades out onto the dashboard.
+   With reduced motion it is a 750ms fade with no movement. */
+@keyframes pf-login-overlay {
+  0% {
+    opacity: 0;
+  }
+  28%,
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pf-login-brand {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  32%,
+  58% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+.pf-login-overlay {
+  animation: pf-login-overlay 1650ms ease-in-out both;
+}
+.pf-login-brand {
+  animation: pf-login-brand 1650ms ease-in-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-login-overlay {
+    animation-duration: 750ms;
+  }
+  .pf-login-brand {
+    animation: pf-login-overlay 750ms ease-in-out both;
+  }
+}
+
 /* Reduced motion (prefers-reduced-motion: reduce): dialogs, sheets, menus and the command
    menu fade instead of zooming, sliding or turning. tw-animate-css drives those movements
    through these custom properties, so pinning them to "no movement" leaves only the fade;
