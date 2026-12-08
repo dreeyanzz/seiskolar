@@ -12,7 +12,7 @@
 - **Pilot Implementation:** Cebu Institute of Technology – University under DOST Regional Office No. VII
 - **Core Engineering Maxim:** _"SEIskolar provides full lifecycle transparency over scholar compliance, school tuition balance settlement, and regional-to-central stipend release pipelines."_
 - **Status:** Ratified Baseline Specification
-- **Document Version:** 2.2
+- **Document Version:** 2.3
 
 ### Revision History
 
@@ -22,6 +22,7 @@
 | 2.0     | 2026-09-14 | `c150e4d`    | Scope realigned to the stipend release pipeline and school tuition balance settlement ([ADR 0013](https://github.com/dreeyanzz/seiskolar-archive/blob/23cfa313d6a4f25e0d74be4423b557c8bb56e3bf/docs/adr/0013-stipend-pipeline-and-tuition-settlement.md)): updated scope, system boundary diagram, and stakeholders table.                                                                                                 |
 | 2.1     | 2026-09-25 | PR #64       | Synced to ADRs 0013 (amended), 0014 and 0015: the Central Office and system administrator roles, the six-stage release pipeline with its exits, tuition settlement, configured benefits and recorded amounts. New requirements FR-REL, FR-TUI, FR-BEN and FR-ADM; permission matrix, use cases, MoSCoW and traceability updated. The code this document was reverse-engineered from is preserved at tag `prototype-final`. |
 | 2.2     | 2026-10-07 | first commit | Moved to a new repository, `dreeyanzz/seiskolar`, as `01-srs/SRS.md`. Its nine links, to ADRs 0009, 0013, 0014 and 0015, the architecture document and tag `prototype-final`, now open the archived repository `dreeyanzz/seiskolar-archive` at commit `23cfa31`. No requirement changed.                                                                                                                                  |
+| 2.3     | 2026-12-08 | PR #23       | FR-IAM-002: the sign-in page is the same on every address, with SEIskolar's name and colours and no school's; a school's portal look applies only after sign-in. School portal addresses stay. Decided by Adrian on 8 December 2026, to match the prototype's one-card sign-in (#19). No other requirement changed.                                                                                                        |
 
 > A change to this document adds a row above and bumps **Document Version** in the same pull request. Record the pull request number — `main` is squash-merged, so the commit hash does not exist until the merge.
 
@@ -314,12 +315,13 @@ The resulting JWT payload contains:
 
 #### [FR-IAM-002] Multi-Tenant Interface Host Resolution
 
-- **Description:** Next.js middleware shall resolve incoming HTTP `Host` headers to determine the corresponding university portal layout without altering database row-level access permissions.
+- **Description:** Next.js middleware shall resolve incoming HTTP `Host` headers to determine the corresponding university portal layout without altering database row-level access permissions. The sign-in page shall be the same on every host: it shows SEIskolar's name and colours and no school's, and the school's portal layout applies only after sign-in.
 - **Inputs:** HTTP Request `Host` header (e.g., `citu.seiskolar.ph`, `localhost:3000`).
 - **Validation Rules:**
   1. Subdomain extracted from host must not collide with system reserved keywords (`www`, `app`, `api`, `admin`, `console`, `auth`, `mail`, `static`).
   2. If a valid subdomain is identified, the request URL path shall be rewritten to `/s/[school]`.
   3. Presentation routing must never be used to verify row authorization.
+  4. The sign-in page must not show a school's name, crest or colours, whichever host serves it.
 - **Outputs:** Rewritten request path dispatched to App Router server components.
 
 #### [FR-IAM-003] Cross-Tenant Row Denial
