@@ -58,7 +58,7 @@ export function CommandPalette({ open, onOpenChange }) {
       description="Jump to any screen, switch roles, or toggle theme."
     >
       <Command>
-        <CommandInput placeholder="Type a screen, role, or action..." />
+        <CommandInput placeholder="Search screens and roles" />
         <CommandList>
           <CommandEmpty>No matching screens or actions found.</CommandEmpty>
 

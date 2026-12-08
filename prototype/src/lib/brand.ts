@@ -5,7 +5,7 @@
 // StoreContext, the header's portal dot, the marks in Icons.jsx and portal settings.
 // DESIGN.md names them: Ledger Navy and Marigold.
 
-/** Ledger Navy: the DOST console's primary colour. */
+/** Ledger Navy: the DOST console's colour on the sign-in screens, and the SEIskolar mark's ink. */
 export const SEISKOLAR_NAVY = '#16365c'
 /** Marigold: the SEIskolar mark only, never fills, text or status. */
 export const SEISKOLAR_MARIGOLD = '#f2b705'

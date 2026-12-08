@@ -8,8 +8,8 @@ import {
   Clock,
   FileText,
   Palette,
-  Search,
   Users,
+  Search,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
@@ -88,7 +88,8 @@ export function CoordinatorHome() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* .portal-stagger: the cards come in one after another (index.css, Portal motion). */}
+      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -96,7 +97,12 @@ export function CoordinatorHome() {
           hint={`${pct}% of scholars`}
           icon={CheckCircle2}
         />
-        <StatCard label="Still outstanding" value={outstanding} icon={Clock} />
+        <StatCard
+          label="Still outstanding"
+          value={outstanding}
+          hint={`of ${totalScholars} scholars`}
+          icon={Clock}
+        />
         <StatCard label="Documents not yet verified" value={unverified} icon={FileText} />
       </div>
 
@@ -139,7 +145,7 @@ export function CoordinatorHome() {
             </div>
             <CardDescription>
               {clearedCount} of {totalScholars} scholars have every mandatory document
-              verified.
+              verified
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -248,7 +254,7 @@ export function CoordinatorTerms() {
       <PageHeader
         eyebrow={citu.short}
         title="Academic calendar"
-        description="The school's terms, and when filing opens in each."
+        description="The school's terms, and when filing opens in each"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -256,7 +262,7 @@ export function CoordinatorTerms() {
           <CardHeader>
             <CardTitle>Terms</CardTitle>
             <CardDescription>
-              Checklists and deadlines are configured by DOST-VII.
+              Checklists and deadlines are configured by DOST-VII
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -435,9 +441,7 @@ export function CoordinatorRequirementNames() {
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardDescription className="font-mono text-xs uppercase">
-              DOST: Registration Form
-            </CardDescription>
+            <CardDescription className="text-xs">DOST: Registration Form</CardDescription>
             <CardTitle>{regName || 'Study Load'}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -463,7 +467,7 @@ export function CoordinatorRequirementNames() {
 
         <Card>
           <CardHeader>
-            <CardDescription className="font-mono text-xs uppercase">
+            <CardDescription className="text-xs">
               DOST: Certified Report of Grades
             </CardDescription>
             <CardTitle>{gradesName || 'Certified True Copy of Grades'}</CardTitle>
@@ -626,7 +630,7 @@ export function CoordinatorRemittances() {
       <PageHeader
         eyebrow="CIT-U"
         title="Tuition remittances"
-        description="What DOST sends the school for its scholars' tuition."
+        description="What DOST sends the school for its scholars' tuition"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -1052,7 +1056,7 @@ export function CoordinatorPortalSettings() {
       <PageHeader
         eyebrow={citu.short}
         title="Portal settings"
-        description="How the school's portal looks to its scholars, and how its grades read."
+        description="How the school's portal looks to its scholars, and how its grades read"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -197,7 +197,7 @@ export function RegionalReleaseBatch() {
       <PageHeader
         eyebrow="DOST-VII"
         title="Release batches"
-        description="Lists of cleared scholars, sent to Central Office for release."
+        description="Lists of cleared scholars, sent to Central Office for release"
         actions={
           <Button
             variant="outline"
@@ -290,7 +290,7 @@ export function RegionalReleaseBatch() {
                         <Input
                           id="batch-scholar-search"
                           className="pl-8"
-                          placeholder="Search by name or scholar number"
+                          placeholder="Name or scholar number"
                           value={searchText}
                           onChange={(e) => setSearchText(e.target.value)}
                         />
@@ -683,7 +683,7 @@ export function RegionalRemittance() {
       <PageHeader
         eyebrow="DOST-VII"
         title="Tuition remittances"
-        description="What DOST sends each school for its scholars' tuition, with the proof."
+        description="What DOST sends each school for its scholars' tuition, with the proof"
         actions={
           mode !== 'record' ? (
             <Button variant="outline" onClick={() => setMode('record')}>
@@ -1178,7 +1178,7 @@ export function RegionalSchools() {
       <PageHeader
         eyebrow="DOST-VII"
         title="Schools"
-        description="The schools DOST-VII supervises, each with its own portal."
+        description="The schools DOST-VII supervises, each with its own portal"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -1363,7 +1363,7 @@ export function RegionalAccounts() {
       <PageHeader
         eyebrow="DOST-VII"
         title="Accounts"
-        description="Scholar and coordinator accounts for the region's schools."
+        description="Scholar and coordinator accounts for the region's schools"
       />
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
@@ -1676,7 +1676,7 @@ export function RegionalTransfer() {
       <PageHeader
         eyebrow="DOST-VII"
         title="Transfers"
-        description="Record a scholar's move to another school."
+        description="Record a scholar's move to another school"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

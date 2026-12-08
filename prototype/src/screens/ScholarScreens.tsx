@@ -1,21 +1,32 @@
 import React, { useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Banknote,
+  CalendarClock,
+  FileCheck2,
   ArrowRight,
   CheckCircle2,
   ChevronRight,
+  CircleCheck,
+  Clock3,
   Clock,
   FileText,
   Maximize2,
   Plus,
+  RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react'
+import { cn } from 'cn'
 import { useStore } from '../context/StoreContext.jsx'
 import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
   Breadcrumbs,
+  FeatureCard,
   PageHeader,
+  PageTab,
+  PageTabsList,
+  StatCard,
   StatusBadge,
   StepTimeline,
 } from '../components/ui-helpers.tsx'
@@ -37,8 +48,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -61,7 +72,7 @@ function PassesBadge({ passes }: { passes: boolean | null }) {
 }
 
 export function ScholarDashboard() {
-  const { data, navigate } = useStore()
+  const { data, navigate, activeRole } = useStore()
   const release = scholarRelease(data)
   const beaFilings = data.filings.filter((f) => f.scholarId === 's-bea')
   const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
@@ -76,150 +87,208 @@ export function ScholarDashboard() {
     (f) => term?.checklist?.[f.requirementKey]?.mandatory ?? f.mandatory,
   )
   const verifiedCount = mandatoryItems.filter((f) => f.state === 'verified').length
-  const pct = mandatoryItems.length
-    ? Math.round((verifiedCount / mandatoryItems.length) * 100)
-    : 0
   const returnedFiling = enabledItems.find((f) => f.state === 'returned')
   const allCleared = mandatoryItems.length > 0 && verifiedCount === mandatoryItems.length
+  const returnedMandatory = mandatoryItems.filter((f) => f.state === 'returned').length
+  const returnedName = returnedFiling
+    ? data.requirementNames[returnedFiling.requirementKey]?.schoolName
+    : ''
+  const fixReturned = returnedFiling
+    ? () => navigate('scholar-requirement', { req: returnedFiling.requirementKey })
+    : undefined
+
+  // The title names the term, the period the screen is about; the greeting by the time of
+  // day and the person's first name is the quiet line above it. The greeting was the title
+  // until the unslop pass (unslop by @heydamir, 8 December 2026), which reads a greeting
+  // headline as a template: the title should name the context. The award and programme go
+  // under it.
+  const hour = new Date().getHours()
+  const greeting =
+    hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const firstName = (activeRole?.who || 'Bea Santiago').split(' ')[0]
+
+  // The dark feature card says what the term's deadline means for the scholar now, in the
+  // words of the notice it replaced: everything cleared, something came back, or filings
+  // waiting for DOST-VII. Shown only when the term has a deadline, as the notice was. Its
+  // buttons moved to the page's header, as the reel puts them, so it carries none.
+  const feature = !term?.deadline
+    ? null
+    : allCleared
+      ? {
+          tag: 'Cleared',
+          title: 'Everything cleared for this term',
+          body: `All mandatory documents are verified before ${term.deadline}. Your name is ready for DOST-VII's release list.`,
+        }
+      : returnedFiling
+        ? {
+            tag: 'Returned',
+            title: `Your ${returnedName} came back for correction`,
+            body: `Documents not cleared by ${term.deadline} are checked with a later batch.`,
+          }
+        : {
+            tag: 'Waiting',
+            title: 'Your filings are waiting for DOST-VII to check',
+            body: `Documents not cleared by ${term.deadline} are checked with a later batch.`,
+          }
+
+  // The deadline's day and month, for its statistic card ("30 Sep" from "30 Sep · 10 days
+  // left"), and the days left under it.
+  const deadlineDay = term?.deadline
+    ? (term.deadlineShort || term.deadline).split(' · ')[0]
+    : ''
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Periodic Report"
+        eyebrow={`${greeting}, ${firstName}`}
         title={term?.name || '1st Semester, AY 2026–2027'}
         description="RA 7687 · Award batch 2024 · BS Computer Science, 3rd year"
-        badge={
-          <StatusBadge
-            status={allCleared ? 'verified' : 'submitted'}
-            label={`${verifiedCount} of ${mandatoryItems.length} verified`}
-          />
+        actions={
+          <>
+            <Button variant="outline" onClick={() => navigate('scholar-status')}>
+              Open Status
+            </Button>
+            {fixReturned && (
+              <Button onClick={fixReturned} className="gap-1.5">
+                Fix your {returnedName}
+                <ArrowRight className="size-4" />
+              </Button>
+            )}
+          </>
         }
       />
 
-      {term?.deadline && (
-        <>
-          {allCleared ? (
-            <Alert variant="success">
-              <CheckCircle2 className="size-4" />
-              <AlertTitle>Everything cleared for this term</AlertTitle>
-              <AlertDescription>
-                All mandatory documents are verified before {term.deadline}. Your name is
-                ready for DOST-VII's release list.
-              </AlertDescription>
-            </Alert>
-          ) : returnedFiling ? (
-            <Alert variant="warning">
-              <Clock className="size-4" />
-              <AlertTitle>{term.daysLeftText || '10 days left'}</AlertTitle>
-              <AlertDescription>
-                Your {data.requirementNames[returnedFiling.requirementKey]?.schoolName}{' '}
-                came back for correction. Documents not cleared by {term.deadline} are
-                checked with a later batch.
-              </AlertDescription>
-            </Alert>
-          ) : (
-            <Alert>
-              <Clock className="size-4" />
-              <AlertTitle>{term.daysLeftText || '10 days left'}</AlertTitle>
-              <AlertDescription>
-                Your filings are waiting for DOST-VII to check. Documents not cleared by{' '}
-                {term.deadline} are checked with a later batch.
-              </AlertDescription>
-            </Alert>
+      {/* The reel's first row: a wide card beside a narrower one. Here the wide one is the
+          term's filings and the narrow one the dark feature card. On phones the feature
+          card comes first, since it says where things stand. */}
+      <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
+        {feature && (
+          <FeatureCard
+            className="lg:col-start-3 lg:row-start-1"
+            tag={feature.tag}
+            tagIcon={allCleared ? CircleCheck : returnedFiling ? RotateCcw : Clock3}
+            meta={`Deadline ${term.deadline}`}
+            title={feature.title}
+          >
+            {feature.body}
+          </FeatureCard>
+        )}
+        <Card
+          className={cn(
+            'lg:row-start-1',
+            feature ? 'lg:col-span-2 lg:col-start-1' : 'lg:col-span-3',
           )}
-        </>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle>What to file this term</CardTitle>
-                  <CardDescription>
-                    Select a requirement to upload a file or read why it came back.
-                  </CardDescription>
-                </div>
-                <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                  {pct}% verified
-                </span>
-              </div>
-              <Progress value={pct} className="mt-2 h-1.5" />
-            </CardHeader>
-            <CardContent className="divide-y border-t p-0">
-              {enabledItems.map((filing) => {
-                const names = filing.requirementKey === 'reg' ? regReq : gradesReq
-                const isMandatory =
-                  term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
-                const extra =
-                  filing.state === 'returned' && filing.returnReason
-                    ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
-                    : filing.state === 'submitted'
-                      ? `Filed ${filing.filedDate}`
-                      : filing.state === 'under_review'
-                        ? `Under review by ${filing.claimedBy}`
-                        : null
-                return (
-                  <button
-                    key={filing.id}
-                    type="button"
-                    onClick={() =>
-                      navigate('scholar-requirement', {
-                        req: filing.requirementKey,
-                      })
-                    }
-                    className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-muted/50"
+        >
+          <CardHeader>
+            <CardTitle>What to file this term</CardTitle>
+            <CardDescription>
+              Select a requirement to upload a file or read why it came back
+            </CardDescription>
+          </CardHeader>
+          {/* Each requirement is a tile with its icon in a quiet circle. The circle was in
+              the portal's dark colour with the accent; the unslop pass keeps the accent for
+              the sidebar and the feature card, so it is neutral here. */}
+          <CardContent className="space-y-3">
+            {enabledItems.map((filing) => {
+              const names = filing.requirementKey === 'reg' ? regReq : gradesReq
+              const isMandatory =
+                term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
+              const extra =
+                filing.state === 'returned' && filing.returnReason
+                  ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
+                  : filing.state === 'submitted'
+                    ? `Filed ${filing.filedDate}`
+                    : filing.state === 'under_review'
+                      ? `Under review by ${filing.claimedBy}`
+                      : null
+              return (
+                <button
+                  key={filing.id}
+                  type="button"
+                  onClick={() =>
+                    navigate('scholar-requirement', {
+                      req: filing.requirementKey,
+                    })
+                  }
+                  className="flex w-full items-center gap-4 rounded-lg bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border sm:flex"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-sm font-medium text-foreground">
-                        {names.schoolName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        DOST calls it the {names.dostName} ·{' '}
-                        {isMandatory ? 'Mandatory' : 'Optional'}
-                        {extra ? ` · ${extra}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <StatusBadge status={filing.state} />
-                      <ChevronRight className="size-4 text-muted-foreground" />
-                    </div>
-                  </button>
-                )
-              })}
-            </CardContent>
-          </Card>
-        </div>
+                    <FileText className="size-[1.125rem]" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      {names.schoolName}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      DOST calls it the {names.dostName} ·{' '}
+                      {isMandatory ? 'Mandatory' : 'Optional'}
+                      {extra ? ` · ${extra}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <StatusBadge status={filing.state} />
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </div>
+                </button>
+              )
+            })}
+          </CardContent>
+        </Card>
+      </div>
 
-        <aside className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Where your stipend is</CardTitle>
-              <CardDescription>
-                The current step of your {release.batchCurrent?.term || 'term'} release,
-                as DOST recorded it.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* The same step the Status screen marks as current (scholarRelease), so
-                  home and Status never disagree. No step predicts a date. */}
-              <div className="space-y-1.5">
-                <StatusBadge status={release.statusKey} label={release.statusLabel} />
-                <p className="text-sm font-medium">{release.current.title}</p>
-                <p className="text-xs text-muted-foreground">{release.current.when}</p>
-              </div>
-              <Button
-                variant="outline"
-                className="w-full justify-between"
-                onClick={() => navigate('scholar-status')}
-              >
-                Open Status
-                <ArrowRight className="size-4" />
-              </Button>
-            </CardContent>
-          </Card>
-        </aside>
+      {/* The reel's row of four statistic cards, which come in one after another and count
+          up. Each figure is counted from the same filings, term and release the rest of the
+          screen shows, so they never disagree; none is new information. Each is a label, a
+          figure and a line saying what it compares to; the icons and the tally of dots
+          went in the unslop pass. */}
+      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
+        <StatCard
+          label="Mandatory documents verified"
+          icon={FileCheck2}
+          value={verifiedCount}
+          hint={
+            allCleared
+              ? `All ${mandatoryItems.length} verified · cleared for this term`
+              : `of ${mandatoryItems.length} required · not cleared yet`
+          }
+        />
+        <StatCard
+          label="Returned for correction"
+          icon={RotateCcw}
+          value={returnedMandatory}
+          hint={
+            returnedFiling
+              ? `Your ${returnedName}: fix it and file it again`
+              : 'Nothing has come back'
+          }
+        />
+        <StatCard
+          label="Filing deadline"
+          icon={CalendarClock}
+          value={deadlineDay || 'Not set'}
+          hint={
+            term?.deadline
+              ? term.daysLeftText || term.deadline
+              : 'The Regional Office has not set one yet'
+          }
+        />
+        {/* Where the stipend is: the same step the Status screen marks as current
+            (scholarRelease), so home and Status never disagree. No step predicts a date. */}
+        <StatCard
+          label={
+            // The title already names the term, so the label names it only when the
+            // stipend in question is for a different one.
+            !release.batchCurrent?.term || release.batchCurrent.term === term?.name
+              ? 'Your stipend'
+              : `Your stipend, ${release.batchCurrent.term}`
+          }
+          value={release.statusLabel}
+          icon={Banknote}
+          hint={release.current.when}
+        />
       </div>
     </div>
   )
@@ -391,23 +460,68 @@ export function ScholarRequirement() {
 
   return (
     <div className="space-y-6">
-      <Breadcrumbs
-        items={[
-          { label: 'Home', onClick: () => navigate('scholar-dashboard') },
-          { label: '1st Semester, AY 2026–2027' },
-          { label: names.schoolName },
-        ]}
-      />
-
+      {/* The breadcrumb is the quiet line of context above the title, where the reel's
+          inner pages put theirs. */}
       <PageHeader
+        eyebrow={
+          <Breadcrumbs
+            items={[
+              { label: 'Home', onClick: () => navigate('scholar-dashboard') },
+              { label: '1st Semester, AY 2026–2027' },
+              { label: names.schoolName },
+            ]}
+          />
+        }
         title={names.schoolName}
-        description={`DOST calls it the ${names.dostName} · ${filing.mandatory ? 'Mandatory' : 'Optional'}${
-          isVerified || !term?.deadline
-            ? ''
-            : ` · Due ${term.deadline}${term.daysLeftText ? `, ${term.daysLeftText}` : ''}`
-        }`}
+        // The due date moved to the figures under the header, so it is said once.
+        description={`DOST calls it the ${names.dostName} · ${filing.mandatory ? 'Mandatory' : 'Optional'}`}
         badge={<StatusBadge status={filing.state} />}
       />
+
+      {/* The reel's row of figures under the title: when it is due, how many copies are on
+          record, and (for grades) the weighted average as it stands, which follows the
+          grade lines below as they are typed. */}
+      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-3 lg:gap-6">
+        <StatCard
+          label="Due"
+          value={
+            isVerified
+              ? 'Verified'
+              : term?.deadline
+                ? (term.deadlineShort || term.deadline).split(' · ')[0]
+                : 'Not set'
+          }
+          hint={
+            isVerified
+              ? `On ${filing.verifiedDate || '20 September'} · nothing more to do`
+              : term?.deadline
+                ? term.daysLeftText || term.deadline
+                : 'The Regional Office has not set a deadline yet'
+          }
+        />
+        <StatCard
+          label="Copies on record"
+          value={filing.versions.length}
+          hint="Every filed copy stays on record"
+        />
+        {reqKey === 'grades' ? (
+          <StatCard
+            label="Weighted average"
+            value={computed.avg !== null ? computed.avg.toFixed(4) : 'Not yet'}
+            hint={
+              computed.avg !== null
+                ? `${computed.totalUnits} units${citu.threshold ? ` · asks for ${citu.threshold} or ${higherIsBetter ? 'higher' : 'lower'}` : ''}`
+                : 'Enter your grades below'
+            }
+          />
+        ) : (
+          <StatCard
+            label="Requirement"
+            value={filing.mandatory ? 'Mandatory' : 'Optional'}
+            hint={`DOST calls it the ${names.dostName}`}
+          />
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
@@ -697,7 +811,7 @@ export function ScholarRequirement() {
                                 value={row.code}
                                 aria-label={`Line ${idx + 1}, subject code`}
                                 aria-invalid={attempted && !row.code.trim()}
-                                className="h-8 min-w-[110px] font-mono text-xs uppercase"
+                                className="h-8 min-w-28 font-mono text-xs uppercase"
                                 onChange={(e) => updateLine(idx, 'code', e.target.value)}
                               />
                             ) : (
@@ -1052,65 +1166,163 @@ export function ScholarStatus() {
     steps: releaseSteps,
     tuitionSteps,
   } = scholarRelease(data)
+  const [tab, setTab] = useState('term')
+
+  // The figures across the top of "This term", as the reel's Growth page leads with four.
+  // Each one repeats what a card below says in full, so none is new information.
+  const requested = inList ? beaInBatch?.amount : ''
+  const tuitionCredited = tuitionSteps[1]?.status === 'done'
+  const tuitionSent = tuitionSteps[0]?.status === 'done'
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Status"
-        title="Where your stipend and tuition are"
-        description="Each step shows the date someone recorded it. No step predicts a date."
+        eyebrow="Recorded by DOST-VII, Central Office and CIT-U"
+        title="Stipend and tuition"
+        description="Where your money is, step by step. Each step shows the date someone recorded it; no step predicts a date."
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle>Release for {batchCurrent?.term}</CardTitle>
-                  <CardDescription>
-                    {(batchCurrent?.benefits || []).join('; ')}
-                  </CardDescription>
-                </div>
-                <StatusBadge status={batchStatusKey} label={batchStatusLabel} />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {beaInBatch?.removed && (
-                <Alert>
-                  <AlertTitle>Moved to a later batch</AlertTitle>
-                  <AlertDescription>
-                    {beaInBatch.removeReason} Nothing is forfeited — your allowance stays
-                    owed in a later batch.
-                  </AlertDescription>
-                </Alert>
-              )}
+      {/* The reel's tabs under the title: this term's release and tuition, and the terms
+          already released. */}
+      <Tabs value={tab} onValueChange={setTab} className="gap-6">
+        <PageTabsList aria-label="Which term">
+          <PageTab value="term">This term</PageTab>
+          <PageTab value="earlier" count={1}>
+            Earlier terms
+          </PageTab>
+        </PageTabsList>
 
-              <StepTimeline steps={releaseSteps} />
+        <TabsContent value="term" className="space-y-6">
+          <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
+            <StatCard
+              label="Your stipend"
+              value={batchStatusLabel}
+              hint={releaseSteps.find((s) => s.status === 'now')?.when}
+            />
+            <StatCard
+              label="Requested for you"
+              value={requested || 'Not yet'}
+              hint={
+                requested
+                  ? 'As the Regional Office recorded it'
+                  : 'Added once every mandatory document is verified'
+              }
+            />
+            <StatCard
+              label="Tuition"
+              value={
+                tuitionCredited
+                  ? 'Credited'
+                  : tuitionSent
+                    ? 'Sent to CIT-U'
+                    : 'Not sent yet'
+              }
+              hint={tuitionCredited ? tuitionSteps[1].when : tuitionSteps[0]?.when}
+            />
+            <StatCard
+              label="Last release"
+              value="14 Jul"
+              hint="2nd Semester, AY 2025–2026 · ₱50,000"
+            />
+          </div>
 
-              <Separator />
-
-              {inList ? (
-                <div className="flex items-center justify-between">
+          {/* The reel's wide card beside a narrower one: the release, step by step, then
+              tuition and the benefits in the side column. */}
+          <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-medium">Requested by DOST-VII</p>
-                    <p className="text-xs text-muted-foreground">
-                      As the Regional Office recorded it.
-                    </p>
+                    <CardTitle>Release for {batchCurrent?.term}</CardTitle>
+                    <CardDescription>
+                      {(batchCurrent?.benefits || []).join('; ')}
+                    </CardDescription>
                   </div>
-                  <span className="font-mono text-lg font-semibold tabular-nums">
-                    {beaInBatch?.amount}
-                  </span>
+                  <StatusBadge status={batchStatusKey} label={batchStatusLabel} />
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No amount is requested for you yet. The Regional Office adds you to its
-                  list once every mandatory document for the term is verified.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                {beaInBatch?.removed && (
+                  <Alert>
+                    <AlertTitle>Moved to a later batch</AlertTitle>
+                    <AlertDescription>
+                      {beaInBatch.removeReason} Nothing is forfeited — your allowance
+                      stays owed in a later batch.
+                    </AlertDescription>
+                  </Alert>
+                )}
 
+                <StepTimeline steps={releaseSteps} />
+
+                <Separator />
+
+                {inList ? (
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Requested by DOST-VII</p>
+                      <p className="text-xs text-muted-foreground">
+                        As the Regional Office recorded it.
+                      </p>
+                    </div>
+                    <span className="font-mono text-lg font-semibold tabular-nums">
+                      {beaInBatch?.amount}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No amount is requested for you yet. The Regional Office adds you to
+                    its list once every mandatory document for the term is verified.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="space-y-4 lg:space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Tuition</CardTitle>
+                  <CardDescription>
+                    The amount is settled between DOST and CIT-U, so only the dates show
+                    here.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <StepTimeline steps={tuitionSteps} />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Your benefits</CardTitle>
+                  <CardDescription>
+                    Each a ceiling, payable subject to availability of funds (Agreement
+                    §VI).
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {data.benefits.slice(0, 3).map((b) => (
+                    <div
+                      className="flex items-center justify-between gap-2 rounded-lg bg-muted/70 px-4 py-3"
+                      key={b.id}
+                    >
+                      <span className="text-sm font-medium">{b.name}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        Up to <span className="font-mono tabular-nums">{b.ceiling}</span>{' '}
+                        {b.frequency === 'Monthly'
+                          ? '/ mo'
+                          : b.frequency === 'Each academic year'
+                            ? '/ yr'
+                            : b.frequency.toLowerCase()}
+                      </span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="earlier" className="space-y-6">
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1161,49 +1373,8 @@ export function ScholarStatus() {
               </div>
             </CardContent>
           </Card>
-        </div>
-
-        <aside className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Tuition</CardTitle>
-              <CardDescription>
-                The amount is settled between DOST and CIT-U, so only the dates show here.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <StepTimeline steps={tuitionSteps} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Your benefits</CardTitle>
-              <CardDescription>
-                Each a ceiling, payable subject to availability of funds (Agreement §VI).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="divide-y border-t p-0">
-              {data.benefits.slice(0, 3).map((b) => (
-                <div
-                  className="flex items-center justify-between gap-2 px-4 py-3.5"
-                  key={b.id}
-                >
-                  <span className="text-sm font-medium">{b.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    Up to <span className="font-mono tabular-nums">{b.ceiling}</span>{' '}
-                    {b.frequency === 'Monthly'
-                      ? '/ mo'
-                      : b.frequency === 'Each academic year'
-                        ? '/ yr'
-                        : b.frequency.toLowerCase()}
-                  </span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </aside>
-      </div>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

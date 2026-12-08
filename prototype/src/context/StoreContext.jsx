@@ -8,32 +8,14 @@ import React, {
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { ALL_SCREENS, ROLES, createInitialState } from '../data/initialState.js'
-import {
-  DARK_SURFACE,
-  PAGE,
-  contrastRatio,
-  isHexColour,
-  readableBrandText,
-  readableTextOn,
-} from '../lib/contrast.ts'
 import { countdownText, deadlineShortText, longToIso } from '../lib/dates.ts'
-import {
-  SCHOOL_PRIMARY_FALLBACK,
-  SEISKOLAR_MARIGOLD,
-  SEISKOLAR_NAVY,
-} from '../lib/brand.ts'
+import { SEISKOLAR_MARIGOLD, SEISKOLAR_NAVY } from '../lib/brand.ts'
 
 const STORAGE_KEY = 'seiskolar-proto-v1'
 const SESSION_KEY = 'seiskolar-proto-session-v1'
 const THEME_KEY = 'seiskolar-proto-theme-v1'
 
 const StoreContext = createContext(null)
-
-// Text colour for the school's primary colour: white or near-black, whichever has the
-// higher WCAG contrast (src/lib/contrast.ts explains why it is not a brightness cut-off).
-function getContrastText(hex) {
-  return readableTextOn(hex || SCHOOL_PRIMARY_FALLBACK).color
-}
 
 function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '')
@@ -131,13 +113,39 @@ export function StoreProvider({ children }) {
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
 
+  // Moving from one portal screen to another runs as a view transition, after the dashboard
+  // reel the team sent on 8 December 2026: index.css (Portal motion) blurs the old page away
+  // and slides the sidebar's highlight while data-page-switch is set. The public screens
+  // (homepage, sign-in) have their own motion and swap at once, as does everything when the
+  // browser has no view transitions or the visitor asked for reduced motion.
   useEffect(() => {
-    const onHashChange = () => setRoute(parseHash())
+    const isPortal = (screen) =>
+      ALL_SCREENS.find((s) => s.id === screen)?.role !== 'public'
+    let current = parseHash().screen
+    const onHashChange = () => {
+      const next = parseHash()
+      const root = document.documentElement
+      const animate =
+        document.startViewTransition &&
+        !root.dataset.themeSwitch &&
+        isPortal(current) &&
+        isPortal(next.screen) &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      current = next.screen
+      if (!animate) {
+        setRoute(next)
+        return
+      }
+      root.dataset.pageSwitch = ''
+      const transition = document.startViewTransition(() =>
+        flushSync(() => setRoute(next)),
+      )
+      transition.finished.finally(() => delete root.dataset.pageSwitch)
+    }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
   const activeRole =
     session.roleId && ROLES[session.roleId] ? ROLES[session.roleId] : null
   const isSchoolPortal =
@@ -150,31 +158,15 @@ export function StoreProvider({ children }) {
           : true
 
   useLayoutEffect(() => {
-    const root = document.documentElement
     document.body.setAttribute('data-portal', isSchoolPortal ? 'school' : 'console')
 
-    // The school portal borrows the school's primary colour; the DOST console uses
-    // SEIskolar's (DESIGN.md, the Borrowed Colour Rule). Dark mode keeps it too: dark mode
-    // used to drop it for a light grey, so buttons faded from the portal's colour to
-    // white-on-black when the theme changed, and the portal lost its identity.
-    const primary =
-      isSchoolPortal && citu
-        ? isHexColour(citu.primaryColor)
-          ? citu.primaryColor
-          : SCHOOL_PRIMARY_FALLBACK
-        : SEISKOLAR_NAVY
-    const surface = theme === 'dark' ? DARK_SURFACE : PAGE
-    root.style.setProperty('--primary', primary)
-    root.style.setProperty('--primary-foreground', getContrastText(primary))
-    // The same colour as text (links, the timeline's current step), or the nearest shade of
-    // it that reads: darker on the light page, lighter in dark mode (src/lib/contrast.ts).
-    root.style.setProperty('--primary-text', readableBrandText(primary, surface).color)
-    // A colour under 3:1 against the page (a pale yellow in light mode, CIT-U's maroon or
-    // Ledger Navy in dark mode) would leave filled buttons and the active nav item without a
-    // visible edge; index.css gives them one in --primary-text while this flag is set
-    // (WCAG 1.4.11).
-    root.toggleAttribute('data-pale-primary', contrastRatio(primary, surface) < 3)
-  }, [isSchoolPortal, citu, theme])
+    // The portals' colours no longer change with the school (8 December 2026): the team
+    // asked for one look in every portal, after the Vision UI dashboard, so --primary and
+    // the rest are fixed in index.css. Until then this effect set --primary to the school's
+    // colour on the School portal (DESIGN.md's Borrowed Colour Rule) and DOST blue on the
+    // console. The school's colours now show only in its crest and on the sign-in screens.
+    // data-portal still says which portal is open, for the styles that need to know.
+  }, [isSchoolPortal])
 
   const showToast = (msg, kind = 'success') => {
     if (kind === 'info') toast.info(msg)

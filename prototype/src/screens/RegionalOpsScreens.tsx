@@ -5,7 +5,6 @@ import {
   History,
   Inbox,
   Maximize2,
-  Search,
   Users,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
@@ -20,7 +19,11 @@ import {
 } from '../lib/dates.ts'
 import {
   Breadcrumbs,
+  FilterChips,
   PageHeader,
+  PageTab,
+  PageTabsList,
+  SearchField,
   StatCard,
   StatusBadge,
 } from '../components/ui-helpers.tsx'
@@ -60,6 +63,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 
 export function RegionalHome() {
@@ -77,13 +81,14 @@ export function RegionalHome() {
       <PageHeader
         eyebrow="DOST-VII · 20 September 2026"
         title="Schools in the region"
-        description="Each school's current term: who is cleared, and who is not yet."
+        description="Each school's current term: who is cleared, and who is not yet"
         actions={
           <Button onClick={() => navigate('regional-queue')}>Open the queue</Button>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* .portal-stagger: the cards come in one after another (index.css, Portal motion). */}
+      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -102,7 +107,7 @@ export function RegionalHome() {
         <CardHeader>
           <CardTitle>By school</CardTitle>
           <CardDescription>
-            Click a school to open its pending filings in the queue.
+            Click a school to open its pending filings in the queue
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -157,7 +162,7 @@ export function RegionalHome() {
                       </TableCell>
                       <TableCell>
                         {school.scholarsCount > 0 ? (
-                          <div className="flex min-w-[130px] items-center gap-2.5">
+                          <div className="flex min-w-32 items-center gap-2.5">
                             <Progress value={pct} className="h-1.5 w-16" />
                             <span className="font-mono text-xs tabular-nums">
                               {cleared}/{school.scholarsCount}
@@ -465,6 +470,21 @@ export function RegionalTermSetup() {
   )
 }
 
+// The states the queue's tabs offer, in order. "To check" is what the queue opened on
+// before (submitted and under review together); the others were the State list's options.
+const QUEUE_TABS = [
+  { value: 'active', label: 'To check' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'under_review', label: 'Under review' },
+  { value: 'returned', label: 'Returned' },
+  { value: 'verified', label: 'Verified' },
+  { value: 'all', label: 'All' },
+]
+
+const inQueueState = (state: string, tab: string) =>
+  tab === 'all' ||
+  (tab === 'active' ? state === 'submitted' || state === 'under_review' : state === tab)
+
 export function RegionalQueue() {
   const { data, route, navigate, claimFiling } = useStore()
   const [search, setSearch] = useState('')
@@ -473,7 +493,8 @@ export function RegionalQueue() {
   const [reqFilter, setReqFilter] = useState('all')
   const [onlyUnclear, setOnlyUnclear] = useState(true)
 
-  const filtered = useMemo(() => {
+  // Every filter but the state, so each tab can say how many filings it holds.
+  const inScope = useMemo(() => {
     const q = search.trim().toLowerCase()
     return data.filings.filter((f) => {
       if (
@@ -486,89 +507,57 @@ export function RegionalQueue() {
       if (schoolFilter !== 'all' && f.schoolId !== schoolFilter) return false
       if (reqFilter !== 'all' && f.requirementKey !== reqFilter) return false
       if (onlyUnclear && f.cleared) return false
-      if (stateFilter === 'active') {
-        return f.state === 'submitted' || f.state === 'under_review'
-      }
-      if (stateFilter !== 'all' && f.state !== stateFilter) return false
       return true
     })
-  }, [data.filings, search, schoolFilter, stateFilter, reqFilter, onlyUnclear])
+  }, [data.filings, search, schoolFilter, reqFilter, onlyUnclear])
+  const filtered = inScope.filter((f) => inQueueState(f.state, stateFilter))
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="DOST-VII · 20 September 2026"
         title="Queue"
-        description="Filings from the region's schools, oldest first."
+        description="Filings from the region's schools, oldest first"
       />
 
-      <Card>
-        <CardHeader className="space-y-4 pb-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="q-search">Search scholar</Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                <Input
-                  id="q-search"
-                  placeholder="Name or ID…"
-                  className="pl-8"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-            </div>
+      {/* Laid out as the reel's Pipeline page: tabs under the title (here, the filing's
+          state, each with its count), then a row with the search field and a chip for
+          each school, then the list. */}
+      <Tabs value={stateFilter} onValueChange={setStateFilter} className="gap-5">
+        <PageTabsList aria-label="Filing state">
+          {QUEUE_TABS.map((t) => (
+            <PageTab
+              key={t.value}
+              value={t.value}
+              count={inScope.filter((f) => inQueueState(f.state, t.value)).length}
+            >
+              {t.label}
+            </PageTab>
+          ))}
+        </PageTabsList>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="q-school">School</Label>
-              <Select value={schoolFilter} onValueChange={setSchoolFilter}>
-                <SelectTrigger id="q-school" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All schools</SelectItem>
-                  {data.schools.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.short}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="q-state">State</Label>
-              <Select value={stateFilter} onValueChange={setStateFilter}>
-                <SelectTrigger id="q-state" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Submitted, under review</SelectItem>
-                  <SelectItem value="submitted">Submitted only</SelectItem>
-                  <SelectItem value="under_review">Under review only</SelectItem>
-                  <SelectItem value="returned">Returned</SelectItem>
-                  <SelectItem value="verified">Verified</SelectItem>
-                  <SelectItem value="all">All states</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="q-req">Requirement</Label>
-              <Select value={reqFilter} onValueChange={setReqFilter}>
-                <SelectTrigger id="q-req" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All requirements</SelectItem>
-                  <SelectItem value="reg">Registration Form</SelectItem>
-                  <SelectItem value="grades">Certified Report of Grades</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <SearchField
+            id="q-search"
+            label="Search scholar"
+            placeholder="Search scholars"
+            value={search}
+            onChange={setSearch}
+          />
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Select value={reqFilter} onValueChange={setReqFilter}>
+              <SelectTrigger
+                aria-label="Requirement"
+                className="h-9 w-auto rounded-[10px] bg-card px-4"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All requirements</SelectItem>
+                <SelectItem value="reg">Registration Form</SelectItem>
+                <SelectItem value="grades">Certified Report of Grades</SelectItem>
+              </SelectContent>
+            </Select>
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium touch:min-h-11">
               <Checkbox
                 checked={onlyUnclear}
@@ -576,84 +565,115 @@ export function RegionalQueue() {
               />
               Not yet cleared only
             </label>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{filtered.length} filings</span>
-              <span aria-hidden="true">·</span>
-              <span>Oldest first</span>
-            </div>
           </div>
-        </CardHeader>
+        </div>
 
-        <CardContent>
-          {filtered.length === 0 ? (
-            <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-              No filings match the current filters. Try choosing “All states”.
-            </div>
-          ) : (
-            <div className="card-flush overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Filed</TableHead>
-                    <TableHead>Scholar</TableHead>
-                    <TableHead>School</TableHead>
-                    <TableHead>Requirement</TableHead>
-                    <TableHead>State</TableHead>
-                    <TableHead>Deadline</TableHead>
-                    <TableHead className="text-right" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((f) => {
-                    const dostName = data.requirementNames[f.requirementKey]?.dostName
-                    const stateLabel =
-                      f.state === 'under_review'
-                        ? `Under review: ${f.claimedBy}`
-                        : undefined
-                    return (
-                      <TableRow key={f.id}>
-                        <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                          {f.filedDate}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <div>
-                            <p className="font-medium">{f.scholarName}</p>
-                            <p className="font-mono text-xs text-muted-foreground">
-                              {f.scholarNumber}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>{f.schoolName}</TableCell>
-                        <TableCell>{dostName}</TableCell>
-                        <TableCell>
-                          <StatusBadge status={f.state} label={stateLabel} />
-                        </TableCell>
-                        <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                          {f.deadlineLabel}
-                        </TableCell>
-                        <TableCell className="text-right whitespace-nowrap">
-                          <Button
-                            size="sm"
-                            variant={f.state === 'submitted' ? 'default' : 'outline'}
-                            onClick={() => {
-                              // "Claim" claims the filing and opens it in one step
-                              // (FR-CHK-002), so the checker doesn't claim it twice.
-                              if (f.state === 'submitted') claimFiling(f.id)
-                              navigate('regional-review', { filingId: f.id })
-                            }}
-                          >
-                            {f.state === 'submitted' ? 'Claim' : 'View'}
-                          </Button>
-                        </TableCell>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FilterChips
+            label="School"
+            value={schoolFilter}
+            onChange={setSchoolFilter}
+            options={[
+              { value: 'all', label: 'All schools' },
+              ...data.schools.map((s) => ({ value: s.id, label: s.short })),
+            ]}
+          />
+          <p className="text-xs text-muted-foreground">
+            {filtered.length} {filtered.length === 1 ? 'filing' : 'filings'} · Oldest
+            first
+          </p>
+        </div>
+
+        <TabsContent value={stateFilter}>
+          {/* The queue's rows are tiles inside the card, like every table in a card
+              (card-flush in index.css). */}
+          <Card>
+            <CardContent>
+              {filtered.length === 0 ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  No filings match. Try the “All” tab, or another school.
+                </div>
+              ) : (
+                <div className="card-flush overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Filed</TableHead>
+                        <TableHead>Scholar</TableHead>
+                        <TableHead>School</TableHead>
+                        <TableHead>Requirement</TableHead>
+                        <TableHead>State</TableHead>
+                        <TableHead>Deadline</TableHead>
+                        <TableHead className="text-right" />
                       </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {filtered.map((f) => {
+                        const dostName = data.requirementNames[f.requirementKey]?.dostName
+                        const stateLabel =
+                          f.state === 'under_review'
+                            ? `Under review: ${f.claimedBy}`
+                            : undefined
+                        return (
+                          <TableRow key={f.id}>
+                            <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                              {f.filedDate}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              <div className="flex items-center gap-3">
+                                {/* The reel's cards lead with a person's initials in a
+                                    small circle. */}
+                                <span
+                                  aria-hidden="true"
+                                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card text-xs font-medium text-foreground"
+                                >
+                                  {f.scholarName
+                                    .split(' ')
+                                    .map((p) => p.charAt(0))
+                                    .join('')
+                                    .slice(0, 2)}
+                                </span>
+                                <div>
+                                  <p className="font-medium">{f.scholarName}</p>
+                                  <p className="font-mono text-xs text-muted-foreground">
+                                    {f.scholarNumber}
+                                  </p>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>{f.schoolName}</TableCell>
+                            <TableCell>{dostName}</TableCell>
+                            <TableCell>
+                              <StatusBadge status={f.state} label={stateLabel} />
+                            </TableCell>
+                            <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                              {f.deadlineLabel}
+                            </TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              <Button
+                                size="sm"
+                                variant={f.state === 'submitted' ? 'default' : 'outline'}
+                                onClick={() => {
+                                  // "Claim" claims the filing and opens it in one step
+                                  // (FR-CHK-002), so the checker doesn't claim it twice.
+                                  if (f.state === 'submitted') claimFiling(f.id)
+                                  navigate('regional-review', { filingId: f.id })
+                                }}
+                              >
+                                {f.state === 'submitted' ? 'Claim' : 'View'}
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
@@ -806,20 +826,23 @@ export function RegionalReview() {
             decision; on a verified or returned filing the line just counts the queue. */}
         <p className="text-xs text-muted-foreground">
           {waitingCount === 0
-            ? 'Nothing else is waiting in the queue.'
+            ? 'Nothing else is waiting in the queue'
             : filing.state === 'submitted' || filing.state === 'under_review'
-              ? `${waitingCount} more waiting in the queue. The next opens after you decide.`
-              : `${waitingCount} waiting in the queue.`}
+              ? `${waitingCount} more waiting · the next opens after you decide`
+              : `${waitingCount} waiting in the queue`}
         </p>
       </div>
 
+      {/* One context line: the breadcrumb above. The school and term were a second line
+          over the title until the unslop pass (8 December 2026); they now lead the
+          description, so the header has one line of context, as every other screen does. */}
       <PageHeader
-        eyebrow={`${filing.schoolName} · ${filing.term}`}
         title={`${filing.scholarName}: ${names.dostName}`}
         description={
           <>
-            {filing.schoolName} calls it {names.schoolName} · version{' '}
-            {filing.versions.length}, filed {filing.filedDate} ·{' '}
+            {filing.schoolName} · {filing.term} · {filing.schoolName} calls it{' '}
+            {names.schoolName} · version {filing.versions.length}, filed{' '}
+            {filing.filedDate} ·{' '}
             {/* The scholar number never breaks at its hyphens ("2024-07-" / "00019"). */}
             <span className="font-mono whitespace-nowrap tabular-nums">
               {filing.scholarNumber}
@@ -1187,9 +1210,8 @@ export function RecordHistory() {
       />
 
       <PageHeader
-        eyebrow={`${filing.schoolName} · ${filing.term}`}
         title={`History: ${filing.scholarName}'s ${names.dostName}`}
-        description="Every change to this filing, oldest first, written by SEIskolar itself. Select a row to inspect Before and After."
+        description={`${filing.schoolName} · ${filing.term} · every change to this filing, oldest first, written by SEIskolar itself`}
       />
 
       <Card>
