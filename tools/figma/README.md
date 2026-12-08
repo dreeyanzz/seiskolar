@@ -24,7 +24,11 @@ it by these tools.
   borders, corners and shadows, icons and arrows are vectors. Only what Figma cannot draw
   as a layer is a picture inside its layer: a background image or gradient (the lined
   placeholders in the wireframes, the arrow on a select), and checkboxes and radio
-  buttons.
+  buttons. A linear gradient made only of solid colours with hard edges is not a picture
+  but plain boxes, one per colour: a swimlane lane's shaded name column and the 1 px rule
+  beside it are `div.lane (background 1)` and `div.lane (background 2)`, and the maroon
+  band at the top of `no-access` is one box. As pictures they would not be editable, and a
+  lane's would be too wide for Figma (see the 4096 px limit below).
 - **Inter, not the system font.** The drawings ask for Segoe UI, which Figma has only on
   a Windows computer that has it installed. Inter and Roboto Mono are built into Figma, so
   the file looks the same to every member and to the course. The page is measured in
@@ -264,6 +268,13 @@ From the archive's bridge, and still true:
   file, or call `node tools/figma/cli.mjs` directly.
 - **Fixed-size frames do not grow.** Adding to an auto-layout frame of fixed height clips
   what you added; set `primaryAxisSizingMode` to `"AUTO"`.
+- **Figma refuses a picture wider or taller than 4096 px** ("in createImage: Image is too
+  large"; learned 8 December 2026). The exporter takes pictures at 2x, so anything over
+  2048 CSS px a side cannot be a picture. A swimlane lane is 3122 px wide, so its shaded
+  column is drawn as boxes instead (`bandsOf` in `export.mjs`). `mock-figma.mjs` does not
+  check this, so a dry run passes where Figma stops. When it stops, `build.js` has already
+  removed the old frame and left a half-drawn one: read the section back, fix the export,
+  and run again with `--replace`.
 
 ### Security
 
