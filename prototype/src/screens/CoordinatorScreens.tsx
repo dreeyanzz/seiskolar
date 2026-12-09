@@ -1332,7 +1332,13 @@ export function CoordinatorPortalSettings() {
             <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 p-3.5">
               <div className="flex items-center gap-3">
                 <span className="size-11 shrink-0">
-                  <Mark kind="school" primary={primaryColor} accent={accentColor} />
+                  <Mark
+                    kind="school"
+                    schoolId={citu.id}
+                    schoolName={citu.short}
+                    primary={primaryColor}
+                    accent={accentColor}
+                  />
                 </span>
                 <div>
                   <p className="text-sm font-medium">{citu.short} Crest</p>

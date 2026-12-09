@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { AlertCircle, AlertTriangle, Plus, Search, Upload } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
+import { Mark } from '../components/Icons.jsx'
 import { PageHeader, StatusBadge } from '../components/ui-helpers.tsx'
 import { computeBatchTotals, formatPesos, parsePesos } from '../lib/money.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -1191,9 +1192,7 @@ export function RegionalRemittance() {
 export function RegionalBenefitProposal() {
   const { data, submitProposal } = useStore()
   const [kind, setKind] = useState("One scholar's benefits")
-  const [target, setTarget] = useState(
-    'Joy Pacaña · Mabini State College · 2025-07-00090',
-  )
+  const [target, setTarget] = useState('Joy Pacaña · CTU · 2025-07-00090')
   const [change, setChange] = useState('Remove Monthly living allowance')
   const [reason, setReason] = useState('On an approved leave of absence this semester.')
   const [err, setErr] = useState('')
@@ -1243,7 +1242,7 @@ export function RegionalBenefitProposal() {
                       setTarget('Award year 2024 · RA 7687')
                       setChange('Include Thesis allowance in 4th year')
                     } else {
-                      setTarget('Joy Pacaña · Mabini State College · 2025-07-00090')
+                      setTarget('Joy Pacaña · CTU · 2025-07-00090')
                       setChange('Remove Monthly living allowance')
                     }
                   }}
@@ -1396,7 +1395,20 @@ export function RegionalSchools() {
                 <TableBody>
                   {data.schools.map((s) => (
                     <TableRow key={s.id}>
-                      <TableCell className="font-medium">{s.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <div className="flex items-center gap-2.5">
+                          <span className="size-7 shrink-0">
+                            <Mark
+                              kind="school"
+                              schoolId={s.id}
+                              schoolName={s.name}
+                              primary={s.primaryColor}
+                              accent={s.accentColor}
+                            />
+                          </span>
+                          <span>{s.name}</span>
+                        </div>
+                      </TableCell>
                       <TableCell className="font-mono text-xs">{s.code}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">
                         {s.portalAddress}
@@ -1512,7 +1524,7 @@ export function RegionalAccounts() {
 
   const [coordEmail, setCoordEmail] = useState('mark.villanueva@example.test')
   const [coordName, setCoordName] = useState('Mark Villanueva')
-  const [coordSchool, setCoordSchool] = useState('Liloan Polytechnic College')
+  const [coordSchool, setCoordSchool] = useState('USJ-R')
 
   // Both forms check the same two things before creating: a name, and an email that no
   // other account uses (one email is one sign-in). Each message sits under its field.
@@ -1607,7 +1619,20 @@ export function RegionalAccounts() {
                     <TableBody>
                       {visibleScholars.map((s) => (
                         <TableRow key={s.id}>
-                          <TableCell className="font-medium">{s.name}</TableCell>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2.5">
+                              <span className="size-7 shrink-0">
+                                <Mark
+                                  kind="school"
+                                  schoolId={s.id}
+                                  schoolName={s.name}
+                                  primary={s.primaryColor}
+                                  accent={s.accentColor}
+                                />
+                              </span>
+                              <span>{s.name}</span>
+                            </div>
+                          </TableCell>
                           <TableCell className="font-mono text-xs">
                             {s.scholarNumber}
                           </TableCell>
@@ -1880,7 +1905,7 @@ export function RegionalTransfer() {
   const [scholarId, setScholarId] = useState('s-aira')
   const selectedScholar =
     data.scholars.find((s) => s.id === scholarId) || data.scholars[0]
-  const [newSchool, setNewSchool] = useState('Lapu Science College')
+  const [newSchool, setNewSchool] = useState('USC')
   const [date, setDate] = useState('20 September 2026')
 
   return (

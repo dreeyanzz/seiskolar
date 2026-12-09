@@ -5,6 +5,7 @@ import {
   SCHOOL_ACCENT_FALLBACK,
   SCHOOL_PRIMARY_FALLBACK,
 } from '../lib/brand.ts'
+import { getSchoolLogo } from '../lib/schoolLogos.ts'
 
 // 24x24 stroke icons ported directly from 04-high-fidelity/_app.js
 const ICONS = {
@@ -228,11 +229,24 @@ export function SeiskolarLogo({ className = 'size-full', framed = true }) {
 
 export function Mark({
   kind,
+  schoolId,
+  schoolName,
   primary = SCHOOL_PRIMARY_FALLBACK,
   accent = SCHOOL_ACCENT_FALLBACK,
 }) {
   if (kind === 'seiskolar') {
     return <SeiskolarLogo />
+  }
+  const logoSrc = getSchoolLogo(schoolId || schoolName)
+  if (logoSrc) {
+    return (
+      <img
+        src={logoSrc}
+        alt={schoolName ? `${schoolName} seal` : 'School seal'}
+        className="size-full object-contain"
+        loading="lazy"
+      />
+    )
   }
   return (
     <svg viewBox="0 0 40 40" aria-hidden="true">

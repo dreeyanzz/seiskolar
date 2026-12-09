@@ -38,12 +38,7 @@ const BENEFIT_WEIGHTS: Record<string, number> = {
 }
 
 const REGION_SCHOOLS: Record<string, string[]> = {
-  'DOST-VII': [
-    'CIT-U',
-    'Lapu Science College',
-    'San Isidro Institute of Technology',
-    'Mabini State College',
-  ],
+  'DOST-VII': ['CIT-U', 'USC', 'UP Cebu', 'CTU', 'USJ-R'],
   'DOST-VI': [
     'West Visayas State University',
     'University of Iloilo',

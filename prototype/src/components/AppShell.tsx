@@ -167,6 +167,8 @@ export function AppShell({
               <span className="size-8 shrink-0">
                 <Mark
                   kind={activeRole.portal === 'school' ? 'school' : 'seiskolar'}
+                  schoolId={citu.id}
+                  schoolName={citu.short}
                   primary={citu.primaryColor}
                   accent={citu.accentColor}
                 />

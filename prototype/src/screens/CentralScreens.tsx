@@ -20,6 +20,7 @@ import {
   StatusBadge,
 } from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
+import { Mark } from '../components/Icons.jsx'
 import { DEMO_TODAY_ISO, isoToLong, longToIso } from '../lib/dates.ts'
 import {
   computeBatchTotals,
@@ -1912,12 +1913,25 @@ export function CentralThresholds() {
                       return (
                         <TableRow key={s.id}>
                           <TableCell className="font-medium">
-                            {s.short}
-                            {isChanged && (
-                              <span className="ml-2 text-xs font-medium text-amber-800 dark:text-amber-300">
-                                edited
+                            <div className="flex items-center gap-2.5">
+                              <span className="size-7 shrink-0">
+                                <Mark
+                                  kind="school"
+                                  schoolId={s.id}
+                                  schoolName={s.short}
+                                  primary={s.primaryColor}
+                                  accent={s.accentColor}
+                                />
                               </span>
-                            )}
+                              <span>
+                                {s.short}
+                                {isChanged && (
+                                  <span className="ml-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                                    edited
+                                  </span>
+                                )}
+                              </span>
+                            </div>
                           </TableCell>
                           <TableCell className="text-muted-foreground">
                             {s.gradingLowest} to {s.gradingHighest},{' '}

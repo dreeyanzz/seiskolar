@@ -2,6 +2,11 @@
 // Maps snake_case Postgres tables cleanly to the app's camelCase domain objects,
 // writes append-only audit_logs entries, and surfaces friendly error messages.
 import { supabase, friendlyError } from './supabase.ts'
+import {
+  CEBU_SCHOOLS_BY_ID,
+  normalizeSchoolText,
+  normalizeShortSchoolName,
+} from './schoolLogos.ts'
 
 export interface UserProfile {
   id: string
@@ -29,20 +34,21 @@ function mapRegion(r: any) {
 }
 
 function mapSchool(s: any) {
+  const real = CEBU_SCHOOLS_BY_ID[s.id]
   return {
     id: s.id,
-    name: s.name,
-    short: s.short,
-    code: s.code,
+    name: real ? real.name : normalizeSchoolText(s.name),
+    short: real ? real.short : normalizeShortSchoolName(s.short, s.id),
+    code: real ? real.code : s.code,
     region: s.region,
-    portalAddress: s.portal_address || '',
+    portalAddress: real ? real.portalAddress : s.portal_address || '',
     coordinator: s.coordinator || '',
     scholarsCount: s.scholars_count ?? 0,
     clearedCount: s.cleared_count ?? 0,
     notYetVerifiedCount: s.not_yet_verified_count ?? 0,
     oldestNotFiledDays: s.oldest_not_filed_days,
-    primaryColor: s.primary_color || '#16365c',
-    accentColor: s.accent_color || '#f2b705',
+    primaryColor: s.primary_color || real?.primaryColor || '#16365c',
+    accentColor: s.accent_color || real?.accentColor || '#f2b705',
     gradingLowest: s.grading_lowest || '1.00',
     gradingHighest: s.grading_highest || '5.00',
     higherIsBetter: Boolean(s.higher_is_better),
@@ -59,7 +65,7 @@ function mapTerm(t: any) {
     type: t.type,
     dates: t.dates || '',
     filingOpens: t.filing_opens || '',
-    addedLabel: t.added_label || '',
+    addedLabel: normalizeSchoolText(t.added_label || ''),
     deadline: t.deadline || '',
     deadlineShort: t.deadline_short || 'Not set yet',
     daysLeftText: t.days_left_text || '',
@@ -78,7 +84,7 @@ function mapScholar(s: any) {
     email: s.email,
     scholarNumber: s.scholar_number,
     schoolId: s.school_id,
-    school: s.school,
+    school: normalizeShortSchoolName(s.school, s.school_id),
     awardYear: s.award_year,
     yearLevel: s.year_level,
     programme: s.programme,
@@ -96,7 +102,7 @@ function mapFiling(f: any) {
     scholarName: f.scholar_name,
     scholarNumber: f.scholar_number,
     schoolId: f.school_id,
-    schoolName: f.school_name,
+    schoolName: normalizeShortSchoolName(f.school_name, f.school_id),
     term: f.term,
     requirementKey: f.requirement_key,
     mandatory: Boolean(f.mandatory),
@@ -134,8 +140,18 @@ function mapBatch(b: any) {
     totalCount: b.total_count ?? 0,
     benefits: Array.isArray(b.benefits) ? b.benefits : [],
     returnReason: b.return_reason || '',
-    scholars: Array.isArray(b.scholars) ? b.scholars : [],
-    takenOff: Array.isArray(b.taken_off) ? b.taken_off : [],
+    scholars: Array.isArray(b.scholars)
+      ? b.scholars.map((s: any) => ({
+          ...s,
+          school: normalizeShortSchoolName(s.school),
+        }))
+      : [],
+    takenOff: Array.isArray(b.taken_off)
+      ? b.taken_off.map((t: any) => ({
+          ...t,
+          school: normalizeShortSchoolName(t.school),
+        }))
+      : [],
   }
 }
 
@@ -144,7 +160,7 @@ function mapRemittance(r: any) {
     id: r.id,
     number: r.number,
     schoolId: r.school_id,
-    schoolName: r.school_name,
+    schoolName: normalizeShortSchoolName(r.school_name, r.school_id),
     term: r.term,
     sentDate: r.sent_date || '',
     amount: r.amount || '',
@@ -161,12 +177,12 @@ function mapRemittance(r: any) {
 function mapProposal(p: any) {
   return {
     id: p.id,
-    title: p.title,
+    title: normalizeSchoolText(p.title),
     region: p.region,
     proposedBy: p.proposed_by,
     sentDate: p.sent_date || '',
     kind: p.kind,
-    target: p.target,
+    target: normalizeSchoolText(p.target),
     change: p.change,
     reason: p.reason,
     status: p.status,

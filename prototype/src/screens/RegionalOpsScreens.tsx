@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
+import { Mark } from '../components/Icons.jsx'
 import { RETURN_REASONS } from '../data/initialState.js'
 import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
@@ -142,19 +143,30 @@ export function RegionalHome() {
                   return (
                     <TableRow key={school.id}>
                       <TableCell className="font-medium">
-                        {school.scholarsCount > 0 ? (
-                          <button
-                            type="button"
-                            className="text-left font-medium text-primary-text underline-offset-4 hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
-                            onClick={() =>
-                              navigate('regional-queue', { school: school.id })
-                            }
-                          >
-                            {school.short}
-                          </button>
-                        ) : (
-                          school.short
-                        )}
+                        <div className="flex items-center gap-2.5">
+                          <span className="size-7 shrink-0">
+                            <Mark
+                              kind="school"
+                              schoolId={school.id}
+                              schoolName={school.short}
+                              primary={school.primaryColor}
+                              accent={school.accentColor}
+                            />
+                          </span>
+                          {school.scholarsCount > 0 ? (
+                            <button
+                              type="button"
+                              className="text-left font-medium text-primary-text underline-offset-4 hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
+                              onClick={() =>
+                                navigate('regional-queue', { school: school.id })
+                              }
+                            >
+                              {school.short}
+                            </button>
+                          ) : (
+                            <span>{school.short}</span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {term
