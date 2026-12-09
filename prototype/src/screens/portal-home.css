@@ -148,24 +148,6 @@
   background: #fdfdfd;
 }
 
-.portal-home__brand-crop {
-  position: relative;
-  width: 1.65rem;
-  aspect-ratio: 1;
-  overflow: hidden;
-}
-
-/* Frame the supplied mark above the DOST lettering in the source image. */
-.portal-home__brand-crop img {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 328%;
-  max-width: none;
-  height: auto;
-  transform: translate(-50%, -45.8%);
-}
-
 .portal-home__nav {
   grid-area: nav;
   justify-content: center;

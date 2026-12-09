@@ -4,7 +4,7 @@ import { ALL_SCREENS } from './data/initialState.js'
 import { AppShell } from './components/AppShell.tsx'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import dostLogo from './assets/dost-logo.png'
+import { SeiskolarLogo } from './components/Icons.jsx'
 import {
   HomepageScreen,
   SignInScreen,
@@ -168,14 +168,8 @@ function LoginTransition({ splash, onDone }) {
             It used to drop the logo's white backing with a blend mode (multiply, and
             screen with the colours inverted in dark mode), but the brand's animation
             transforms it, which isolates the blend, so dark mode showed a black square. */}
-        <span className="rounded-2xl bg-white p-2.5 shadow-sm">
-          <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
-            <img
-              src={dostLogo}
-              alt=""
-              className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2"
-            />
-          </span>
+        <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
+          <SeiskolarLogo framed={false} className="size-full" />
         </span>
         <div className="space-y-1">
           <p className="font-display text-xl leading-snug font-bold text-foreground sm:text-2xl">

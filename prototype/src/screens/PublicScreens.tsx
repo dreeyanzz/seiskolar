@@ -60,8 +60,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { RETURN_REASONS } from '../data/initialState.js'
-import { Mark } from '../components/Icons.jsx'
-import dostLogo from '../assets/dost-logo.png'
+import { SeiskolarLogo } from '../components/Icons.jsx'
 // Photos for the homepage's hero and foot, supplied by the team (6 December 2026).
 import photoLaptops from '../assets/home/photo-laptops.webp'
 import photoRobotics from '../assets/home/photo-robotics.webp'
@@ -296,8 +295,8 @@ function BandHeading({
   return (
     <div className={cn('relative px-6 pt-6 pb-5 sm:px-8', centered && 'text-center')}>
       <div className={cn('mb-3 flex items-center gap-2.5', centered && 'justify-center')}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white p-1.5 shadow-sm">
-          <Mark kind="seiskolar" />
+        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-white p-1 shadow-sm">
+          <SeiskolarLogo framed={false} />
         </span>
         <span className="text-xs font-semibold tracking-wide text-white/85">
           SEIskolar
@@ -420,9 +419,7 @@ export function SignInScreen() {
         <div className="px-6 pt-5 pb-4 sm:px-7">
           <div className="mb-3.5 flex items-center gap-2.5">
             <span className="portal-home__brand-tile !size-9 !rounded-[10px] border border-border/80 shadow-xs">
-              <span className="portal-home__brand-crop !w-[1.2rem]">
-                <img src={dostLogo} alt="" width="447" height="447" />
-              </span>
+              <SeiskolarLogo framed={false} className="size-7" />
             </span>
             <div className="leading-tight">
               <span className="block [font-family:var(--home-font-display)] text-sm font-bold tracking-tight text-foreground">
@@ -899,9 +896,7 @@ function HomeFooter() {
         <div className="portal-home__footer-about">
           <p className="portal-home__brand">
             <span className="portal-home__brand-tile">
-              <span className="portal-home__brand-crop">
-                <img src={dostLogo} alt="" width="447" height="447" />
-              </span>
+              <SeiskolarLogo framed={false} className="size-8" />
             </span>
             <span>SEIskolar</span>
           </p>
@@ -1018,9 +1013,7 @@ function PublicLayout({
                 aria-label="SEIskolar homepage"
               >
                 <span className="portal-home__brand-tile">
-                  <span className="portal-home__brand-crop">
-                    <img src={dostLogo} alt="" width="447" height="447" />
-                  </span>
+                  <SeiskolarLogo framed={false} className="size-8" />
                 </span>
                 <span>SEIskolar</span>
               </a>
@@ -1178,12 +1171,8 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
       }}
     >
       <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
-        <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
-          <img
-            src={dostLogo}
-            alt=""
-            className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
-          />
+        <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
+          <SeiskolarLogo framed={false} className="size-full" />
         </span>
         <p className="text-xl leading-snug font-bold text-foreground sm:text-2xl">
           SEIskolar
