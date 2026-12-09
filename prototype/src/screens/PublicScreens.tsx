@@ -47,6 +47,8 @@ import {
   BookOpen,
   Building2,
   ChevronDown,
+  Eye,
+  EyeOff,
   FileCheck,
   GraduationCap,
   Inbox,
@@ -164,7 +166,7 @@ function AuthMotionPanel() {
   return (
     <aside
       aria-label="DOST-SEI scholars"
-      className="pf-video-backdrop flex min-h-[32rem] flex-col justify-between rounded-[1.35rem] border p-8 text-[#f7fbff] shadow-[0_0.7rem_2rem_rgb(5_48_104/0.19)] dark:shadow-[0_1rem_2.5rem_rgb(0_0_0/0.45)]"
+      className="pf-video-backdrop flex h-full min-h-0 flex-col justify-between rounded-[1.35rem] border p-8 text-[#f7fbff] shadow-[0_0.7rem_2rem_rgb(5_48_104/0.19)] dark:shadow-[0_1rem_2.5rem_rgb(0_0_0/0.45)]"
     >
       {AUTH_VIDEOS.map((src, i) => (
         <video
@@ -221,9 +223,11 @@ function AuthMotionPanel() {
 function PublicFrame({
   children,
   media = false,
+  fitViewport = false,
 }: {
   children: React.ReactNode
   media?: boolean
+  fitViewport?: boolean
 }) {
   const { theme } = useStore()
   const wide = useWideScreen()
@@ -232,16 +236,21 @@ function PublicFrame({
   const fill = readableBrandText(chosen).color
 
   return (
-    <PublicLayout>
+    <PublicLayout fitViewport={fitViewport}>
       <div
-        className="pf-frame flex flex-col items-center px-4 pt-6 pb-12 sm:pt-10 lg:px-8"
+        className={cn(
+          'pf-frame flex flex-col items-center px-4 lg:px-8',
+          fitViewport
+            ? 'min-h-0 flex-1 justify-center py-4 sm:py-5'
+            : 'pt-6 pb-12 sm:pt-10',
+        )}
         style={{ '--pf-fill': fill } as React.CSSProperties}
       >
         <div
           className={cn(
             'pf-rise flex w-full flex-col items-center gap-5',
             showMedia
-              ? 'max-w-[72rem] lg:grid lg:grid-cols-[30rem_minmax(0,1fr)] lg:items-stretch lg:gap-8'
+              ? 'max-w-[72rem] lg:grid lg:max-h-full lg:grid-cols-[30rem_minmax(0,1fr)] lg:items-stretch lg:gap-8'
               : 'max-w-[30rem]',
           )}
         >
@@ -280,10 +289,18 @@ function RiseWords({ text }: { text: string }) {
 }
 
 // A colour band's contents: SEIskolar's heading and optional lead copy.
-function BandHeading({ title, lead }: { title: string; lead?: React.ReactNode }) {
+function BandHeading({
+  title,
+  lead,
+  centered = false,
+}: {
+  title: string
+  lead?: React.ReactNode
+  centered?: boolean
+}) {
   return (
-    <div className="relative px-6 pt-6 pb-5 sm:px-8">
-      <div className="mb-3 flex items-center gap-2.5">
+    <div className={cn('relative px-6 pt-6 pb-5 sm:px-8', centered && 'text-center')}>
+      <div className={cn('mb-3 flex items-center gap-2.5', centered && 'justify-center')}>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white p-1.5 shadow-sm">
           <Mark kind="seiskolar" />
         </span>
@@ -303,16 +320,20 @@ function BandHeading({ title, lead }: { title: string; lead?: React.ReactNode })
 function PublicCard({
   title,
   lead,
+  centered = false,
+  className,
   children,
 }: {
   title: string
   lead?: React.ReactNode
+  centered?: boolean
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <section className={CARD}>
+    <section className={cn(CARD, className)}>
       <div className="relative bg-(--pf-fill) text-white">
-        <BandHeading title={title} lead={lead} />
+        <BandHeading title={title} lead={lead} centered={centered} />
       </div>
       {children}
     </section>
@@ -344,6 +365,7 @@ export function SignInScreen() {
   const { signInAsRole } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -389,102 +411,152 @@ export function SignInScreen() {
   ]
 
   const field =
-    'h-11 rounded-xl px-3.5 transition-[border-color,box-shadow] duration-200 focus-visible:border-primary-text focus-visible:ring-4 focus-visible:ring-primary-text/20'
+    'h-[42px] rounded-[10px] border-slate-300/90 bg-slate-50/70 px-3.5 text-sm shadow-none transition-[border-color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus-visible:border-[#0958a6] focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-[#0958a6]/15 dark:border-white/15 dark:bg-white/[0.04] dark:focus-visible:border-[#5aa4e8] dark:focus-visible:bg-white/[0.07] dark:focus-visible:ring-[#5aa4e8]/20'
 
   return (
-    <PublicFrame media>
-      <PublicCard title="Sign in">
-        <form
-          className="space-y-4 px-6 pt-6 pb-5 sm:px-8"
-          onSubmit={handleSubmit}
-          noValidate
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="signin-email">Email</Label>
-            <Input
-              id="signin-email"
-              type="email"
-              autoComplete="username"
-              className={field}
-              placeholder="name@example.test"
-              aria-invalid={errorMsg ? true : undefined}
-              aria-describedby={errorMsg ? 'signin-error' : undefined}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                if (errorMsg) setErrorMsg('')
-              }}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="signin-password">Password</Label>
-            <Input
-              id="signin-password"
-              type="password"
-              autoComplete="current-password"
-              className={field}
-              aria-invalid={errorMsg ? true : undefined}
-              aria-describedby={errorMsg ? 'signin-error' : undefined}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                if (errorMsg) setErrorMsg('')
-              }}
-            />
-            <div className="flex min-h-5 items-center" aria-live="polite">
-              {errorMsg && (
-                <p
-                  id="signin-error"
-                  role="alert"
-                  className="flex items-center gap-1.5 text-xs font-medium text-destructive"
-                >
-                  <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{errorMsg}</span>
-                </p>
-              )}
+    <PublicFrame media fitViewport>
+      <section
+        className={cn(
+          CARD,
+          'flex flex-col justify-between lg:max-h-full lg:overflow-y-auto',
+        )}
+      >
+        <div className="px-6 pt-5 pb-4 sm:px-7">
+          <div className="mb-3.5 flex items-center gap-2.5">
+            <span className="portal-home__brand-tile !size-9 !rounded-[10px] border border-border/80 shadow-xs">
+              <span className="portal-home__brand-crop !w-[1.2rem]">
+                <img src={dostLogo} alt="" width="447" height="447" />
+              </span>
+            </span>
+            <div className="leading-tight">
+              <span className="block [font-family:var(--home-font-display)] text-sm font-bold tracking-tight text-foreground">
+                SEIskolar
+              </span>
+              <span className="block text-[11px] font-medium text-muted-foreground">
+                DOST-SEI Scholarship Portal
+              </span>
             </div>
           </div>
 
-          <Button type="submit" className={PILL}>
-            Sign in
-            <PillArrow />
-          </Button>
-        </form>
+          <div className="mb-4">
+            <h1 className="text-[1.75rem] leading-[1.12] font-bold tracking-[-0.03em] text-foreground">
+              <RiseWords text="Sign in" />
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Enter your credentials to open your portal.
+            </p>
+          </div>
 
-        <div
-          aria-hidden="true"
-          className="flex items-center gap-3 px-6 text-muted-foreground/70 sm:px-8"
-        >
-          <span className="h-px flex-1 bg-border" />
-          <GraduationCap className="size-4" />
-          <span className="h-px flex-1 bg-border" />
+          <form className="space-y-3" onSubmit={handleSubmit} noValidate>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="signin-email"
+                className="text-[13px] font-semibold text-foreground"
+              >
+                Email
+              </Label>
+              <Input
+                id="signin-email"
+                type="email"
+                autoComplete="username"
+                className={field}
+                placeholder="name@example.test"
+                aria-invalid={errorMsg ? true : undefined}
+                aria-describedby={errorMsg ? 'signin-error' : undefined}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (errorMsg) setErrorMsg('')
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="signin-password"
+                className="text-[13px] font-semibold text-foreground"
+              >
+                Password
+              </Label>
+              <div className="relative">
+                <Input
+                  id="signin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  className={cn(field, 'pr-10')}
+                  aria-invalid={errorMsg ? true : undefined}
+                  aria-describedby={errorMsg ? 'signin-error' : undefined}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (errorMsg) setErrorMsg('')
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              <div className="flex h-5 items-center" aria-live="polite">
+                {errorMsg && (
+                  <p
+                    id="signin-error"
+                    role="alert"
+                    className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+                  >
+                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{errorMsg}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              className="h-11 w-full gap-2 rounded-[10px] bg-[#0958a6] text-sm font-bold text-white shadow-xs hover:bg-[#0b4783] active:scale-[0.99] dark:bg-[#1769b7] dark:hover:bg-[#1d78ce]"
+            >
+              <span>Sign in</span>
+              <ArrowRight
+                className="size-4 transition-transform duration-150 group-hover/button:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Button>
+          </form>
         </div>
 
-        <div className="space-y-3 px-6 pt-3 pb-6 sm:px-8 sm:pb-7">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-bold">Prototype accounts</h2>
-            <Button
+        <div className="border-t border-border/80 bg-[#f4f8fd] px-6 py-4 sm:px-7 dark:bg-[#0c1d33]/75">
+          <div className="mb-2.5 flex items-center justify-between gap-3">
+            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Prototype accounts
+            </h2>
+            <button
               type="button"
-              variant="link"
-              className="h-auto px-0 text-xs text-muted-foreground"
+              className="text-xs font-medium text-[#0958a6] underline-offset-4 hover:underline dark:text-[#9bd0ff]"
               onClick={() => {
                 setEmail('bea.santiago@example.test')
                 setPassword('wrong')
                 setErrorMsg('Wrong email or password.')
               }}
             >
-              Preview wrong password
-            </Button>
+              Preview error
+            </button>
           </div>
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-2 gap-2">
             {quickAccounts.map((a) => (
               <li key={a.label}>
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  className="h-auto min-h-11 w-full justify-between gap-2 rounded-xl px-3 py-2 text-left font-medium whitespace-normal hover:border-primary-text/40 active:scale-[0.98]"
                   onClick={a.signIn}
+                  className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
                 >
                   <span className="min-w-0 leading-tight">
                     <span className="block truncate text-xs font-semibold text-foreground">
@@ -494,33 +566,52 @@ export function SignInScreen() {
                       {a.label}
                     </span>
                   </span>
-                  <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
-                </Button>
+                  <ArrowUpRight
+                    className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
+                    aria-hidden="true"
+                  />
+                </button>
               </li>
             ))}
           </ul>
         </div>
-      </PublicCard>
+      </section>
     </PublicFrame>
   )
 }
 
 // Where signing out lands: confirms the person signed out of SEIskolar without revealing
-// any school affiliation while signed out.
+// any school affiliation while signed out, sits for 1.5 seconds, and returns to Sign in.
 export function SignedOutScreen() {
   const { navigate } = useStore()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      navigateRef.current('sign-in')
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   return (
-    <PublicFrame>
-      <PublicCard title="Signed out" lead="You signed out of SEIskolar.">
-        <div className="space-y-5 px-6 pt-6 pb-6 sm:px-8">
+    <PublicFrame fitViewport>
+      <PublicCard title="Signed out" lead="You signed out of SEIskolar." centered>
+        <div className="space-y-4 px-6 pt-6 pb-6 text-center sm:px-8">
           <p className="text-sm text-muted-foreground">
             Anyone who uses this device next has to sign in to see your account.
           </p>
-          <Button className={PILL} onClick={() => navigate('sign-in')}>
-            Sign in again
-            <PillArrow />
-          </Button>
+          <div className="space-y-2 pt-1" role="status" aria-live="polite">
+            <div
+              className="mx-auto h-1 w-40 overflow-hidden rounded-full bg-border"
+              aria-hidden="true"
+            >
+              <div className="pf-signedout-bar h-full rounded-full bg-primary" />
+            </div>
+            <p className="text-xs font-medium text-muted-foreground">
+              Returning to sign in…
+            </p>
+          </div>
         </div>
       </PublicCard>
     </PublicFrame>
@@ -933,10 +1024,12 @@ function HomeFooter() {
 
 function PublicLayout({
   isHome = false,
+  fitViewport = false,
   activeSection = '',
   children,
 }: {
   isHome?: boolean
+  fitViewport?: boolean
   activeSection?: string
   children: React.ReactNode
 }) {
@@ -971,7 +1064,13 @@ function PublicLayout({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={isHome ? 'portal-home' : 'portal-home portal-home--signin'}>
+      <div
+        className={cn(
+          'portal-home',
+          !isHome && 'portal-home--signin',
+          fitViewport && 'portal-home--fit',
+        )}
+      >
         <div className="portal-home__frame">
           {isHome && <HomeProgressBar />}
 

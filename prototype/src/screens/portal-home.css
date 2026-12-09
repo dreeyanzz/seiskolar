@@ -658,6 +658,61 @@
   animation: none;
 }
 
+/* Sign-in fits within one viewport height (100vh) on desktop with no page scrolling.
+   On narrower screens it stays at least 100vh and centers its card, falling back to
+   page scroll only if the screen is too short for the form and prototype accounts. */
+.portal-home--fit {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.portal-home--fit .portal-home__frame {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.portal-home--fit main {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+@media (min-width: 64rem) {
+  .portal-home--fit {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+/* Auto-redirect progress bar on the signed-out screen (1.5 seconds, then returns to
+   sign-in). Stays static when reduced motion is preferred. */
+@keyframes pf-signedout-progress {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.pf-signedout-bar {
+  transform-origin: left;
+  animation: pf-signedout-progress 1.5s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-signedout-bar {
+    animation: none;
+  }
+}
+
 /* The clip panel beside the sign-in card on a desktop (AuthMotionPanel in
    PublicScreens.tsx, from #21). The clips are stacked, and the one on screen fades in over
    the last in 1.2s; the last one disappears only after that, so no gap shows between them.
