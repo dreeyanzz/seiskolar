@@ -11,6 +11,7 @@ export const ROLES = {
     homeScreen: 'scholar-dashboard',
     nav: [
       ['scholar-dashboard', 'Home', 'home'],
+      ['scholar-requirement', 'Certified True Copy of Grades', 'filecheck'],
       ['scholar-status', 'Status', 'route'],
     ],
   },

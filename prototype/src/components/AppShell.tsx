@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
   Award,
@@ -18,6 +18,8 @@ import {
   Map as MapIcon,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   Route,
   Search,
@@ -53,6 +55,15 @@ const IS_MAC =
   typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 const SHORTCUT = IS_MAC ? '⌘K' : 'Ctrl K'
+const SIDEBAR_KEY = 'seiskolar-proto-sidebar-expanded-v1'
+
+function loadSidebarExpanded() {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
 
 const LUCIDE_NAV = {
   home: Home,
@@ -100,24 +111,18 @@ export function AppShell({
     signOut,
     resetDemo,
   } = useStore()
-  // The desktop sidebar is a slim rail of icons that widens over the page while the pointer
-  // is on it, or while keyboard focus is inside it; the team asked for it to open only on
-  // hover, with no button (8 December 2026). It waits 120ms before opening, so a pointer
-  // passing across on its way somewhere else does not flash it open, and stays open while
-  // its role switcher's menu is open (the menu is drawn outside the sidebar).
-  const [railOpen, setRailOpen] = useState(false)
-  const [switcherOpen, setSwitcherOpen] = useState(false)
-  const railTimer = useRef<number | undefined>(undefined)
-  const openRail = (delay: number) => {
-    window.clearTimeout(railTimer.current)
-    railTimer.current = window.setTimeout(() => setRailOpen(true), delay)
-  }
-  const closeRail = () => {
-    window.clearTimeout(railTimer.current)
-    setRailOpen(false)
-  }
-  useEffect(() => () => window.clearTimeout(railTimer.current), [])
-  const sidebarWide = railOpen || switcherOpen
+  // On desktop the sidebar starts collapsed as a slim rail of icons and expands only when
+  // the user clicks the sidebar's expand/collapse button, pushing the main content aside
+  // and persisting the choice in localStorage.
+  const [sidebarExpanded, setSidebarExpanded] = useState(loadSidebarExpanded)
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, String(sidebarExpanded))
+    } catch {
+      // ignore
+    }
+  }, [sidebarExpanded])
+  const sidebarWide = sidebarExpanded
   const [mobileOpen, setMobileOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   // Whether the page has scrolled under the top bar, which then shows a hairline.
@@ -174,7 +179,7 @@ export function AppShell({
             isMobile && 'pr-12',
           )}
         >
-          <DropdownMenu onOpenChange={setSwitcherOpen}>
+          <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
@@ -284,6 +289,10 @@ export function AppShell({
                     </p>
                   )
                 ) : null
+              const displayLabel =
+                id === 'scholar-requirement'
+                  ? data.requirementNames?.grades?.schoolName || label
+                  : label
               const IconComp = LUCIDE_NAV[iconName] || Home
               const count = navBadge(id)
               const btn = (
@@ -295,11 +304,15 @@ export function AppShell({
                   // screen reader doesn't read as a name), so the button is named here.
                   aria-label={
                     isSlim
-                      ? `${label}${count !== null ? `, ${count} waiting` : ''}`
+                      ? `${displayLabel}${count !== null ? `, ${count} waiting` : ''}`
                       : undefined
                   }
                   onClick={() => {
-                    navigate(id)
+                    if (id === 'scholar-requirement') {
+                      navigate('scholar-requirement', { req: 'grades' })
+                    } else {
+                      navigate(id)
+                    }
                     setMobileOpen(false)
                   }}
                   className={cn(
@@ -339,7 +352,9 @@ export function AppShell({
                   </span>
                   {!isSlim && (
                     <>
-                      <span className="flex-1 truncate text-left">{label}</span>
+                      <span className="flex-1 text-left leading-snug">
+                        {displayLabel}
+                      </span>
                       {count !== null && (
                         <span className="min-w-5 rounded-md bg-primary px-1.5 py-1 text-center text-xs leading-none font-semibold text-primary-foreground tabular-nums">
                           {count}
@@ -357,7 +372,7 @@ export function AppShell({
                     <Tooltip>
                       <TooltipTrigger asChild>{btn}</TooltipTrigger>
                       <TooltipContent side="right">
-                        {label}
+                        {displayLabel}
                         {count !== null ? ` (${count})` : ''}
                       </TooltipContent>
                     </Tooltip>
@@ -374,28 +389,68 @@ export function AppShell({
           </nav>
         </div>
 
-        {/* The foot of the sidebar. The reel keeps a small card here; this one says
-            plainly what the visitor is looking at and offers the one thing a presenter
-            needs between demos. The account moved to the top bar, as in the reel. */}
-        {!isSlim && (
-          <div className="p-3">
-            <div className="rounded-xl bg-muted p-4">
-              <p className="text-sm font-semibold">A prototype</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Every person and figure here is invented. Changes stay in this browser.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemo()
-                  setMobileOpen(false)
-                }}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-text underline-offset-4 hover:underline touch:min-h-11"
-              >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
-                Reset demo data
-              </button>
-            </div>
+        {/* The foot of the sidebar. When expanded, it shows the prototype disclaimer and
+            demo reset; on desktop it also holds the expand/collapse toggle so the user can
+            keep the sidebar open or collapsed. */}
+        {(!isSlim || !isMobile) && (
+          <div className="space-y-2 p-3 pt-2">
+            {!isSlim && (
+              <div className="rounded-xl bg-muted p-4">
+                <p className="text-sm font-semibold">A prototype</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Every person and figure here is invented. Changes stay in this browser.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetDemo()
+                    setMobileOpen(false)
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-text underline-offset-4 hover:underline touch:min-h-11"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  Reset demo data
+                </button>
+              </div>
+            )}
+            {!isMobile &&
+              (() => {
+                const toggleBtn = (
+                  <button
+                    type="button"
+                    aria-expanded={sidebarExpanded}
+                    aria-label={isSlim ? 'Expand sidebar' : undefined}
+                    onClick={() => setSidebarExpanded((v) => !v)}
+                    className={cn(
+                      'group/nav flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground touch:min-h-11',
+                      isSlim && 'justify-center px-0',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-muted text-primary-text transition-colors group-hover/nav:bg-card"
+                    >
+                      {isSlim ? (
+                        <PanelLeftOpen className="size-4" />
+                      ) : (
+                        <PanelLeftClose className="size-4" />
+                      )}
+                    </span>
+                    {!isSlim && (
+                      <span className="flex-1 truncate text-left">Collapse sidebar</span>
+                    )}
+                  </button>
+                )
+                if (isSlim) {
+                  return (
+                    <Tooltip>
+                      <TooltipTrigger asChild>{toggleBtn}</TooltipTrigger>
+                      <TooltipContent side="right">Expand sidebar</TooltipContent>
+                    </Tooltip>
+                  )
+                }
+                return toggleBtn
+              })()}
           </div>
         )}
       </div>
@@ -491,29 +546,18 @@ export function AppShell({
       </a>
       {/* Desktop Sidebar: a rounded panel that floats in the window's margin and stays in
           view as the page scrolls. Named, so it is told apart from a screen's own side
-          column, which is a complementary landmark too. The aside keeps the rail's width,
-          so the page never moves; the panel inside it widens over the page on hover (see
-          railOpen above) and casts a larger shadow while it is open. */}
+          column, which is a complementary landmark too. Its width transitions between the
+          slim rail and the full sidebar so expanding pushes the page content aside cleanly. */}
       <aside
         aria-label="Sidebar"
-        className="relative z-30 hidden w-[4.75rem] shrink-0 lg:sticky lg:top-3 lg:block lg:h-[calc(100dvh-1.5rem)]"
-        onMouseEnter={() => openRail(120)}
-        onMouseLeave={closeRail}
-        onFocus={() => openRail(0)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeRail()
-        }}
+        className={cn(
+          'relative z-30 hidden shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-3 lg:block lg:h-[calc(100dvh-1.5rem)]',
+          sidebarWide ? 'w-[16.5rem]' : 'w-[4.75rem]',
+        )}
       >
-        <div
-          className={cn(
-            'absolute inset-y-0 left-0 overflow-hidden rounded-[1.25rem] bg-sidebar ring-1 ring-border transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none',
-            sidebarWide
-              ? 'w-[16.5rem] shadow-[0_16px_40px_rgb(0_0_0/0.18)]'
-              : 'w-[4.75rem] shadow-[0_8px_24px_rgb(0_0_0/0.05)]',
-          )}
-        >
-          {/* The body keeps the open width while the panel animates, so labels do not
-              wrap mid-way; the panel's overflow hides what does not fit yet. */}
+        <div className="h-full w-full overflow-hidden rounded-[1.25rem] bg-sidebar shadow-[0_8px_24px_rgb(0_0_0/0.05)] ring-1 ring-border">
+          {/* The body keeps the open width while expanding, so labels do not wrap
+              mid-way; the panel's overflow hides what does not fit yet. */}
           <div className={cn('h-full', sidebarWide && 'w-[16.5rem]')}>
             {renderSidebarBody(false)}
           </div>
@@ -604,7 +648,7 @@ export function AppShell({
           tabIndex={-1}
           className="portal-main flex-1 bg-background outline-none"
         >
-          <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-10 lg:px-2 lg:pt-4">
+          <div className="portal-page w-full space-y-6 px-4 pt-6 pb-10 lg:px-2 lg:pt-4">
             {children}
           </div>
         </main>
