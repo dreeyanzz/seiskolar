@@ -635,7 +635,7 @@ export function AppShell({
           tabIndex={-1}
           className="portal-main flex-1 bg-background outline-none"
         >
-          <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-10 lg:px-2 lg:pt-4">
+          <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-20 lg:px-2 lg:pt-4">
             {dbError && (
               <div
                 role="alert"

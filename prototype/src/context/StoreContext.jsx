@@ -1163,22 +1163,42 @@ export function StoreProvider({ children }) {
     })
   }
 
-  const creditRemittanceScholars = async ({ remittanceId, scholarIds, allRemaining }) => {
+  const creditRemittanceScholars = async ({
+    remittanceId,
+    scholarIds,
+    scholarMeta = [],
+    allRemaining,
+  }) => {
     const remittanceBefore = dataRef.current.remittances.find(
       (r) => r.id === remittanceId,
     )
     if (!remittanceBefore) return
     const todayShort = formatNowShort()
-    const nextScholars = remittanceBefore.scholars.map((s) => {
+    const existingIds = new Set(remittanceBefore.scholars.map((s) => s.id))
+    const mergedBefore = [
+      ...remittanceBefore.scholars,
+      ...scholarMeta
+        .filter((m) => scholarIds.includes(m.id) && !existingIds.has(m.id))
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          scholarNumber: m.scholarNumber,
+          creditedDate: '',
+          ...(m.amount ? { amount: m.amount } : {}),
+        })),
+    ]
+    const nextScholars = mergedBefore.map((s) => {
       if (s.creditedDate) return s
       if (allRemaining || scholarIds.includes(s.id)) {
         return { ...s, creditedDate: todayShort }
       }
       return s
     })
-    const newlyCredited = nextScholars.filter(
-      (s, i) => s.creditedDate && !remittanceBefore.scholars[i].creditedDate,
-    ).length
+    const newlyCreditedRows = nextScholars.filter((s) => {
+      const prev = remittanceBefore.scholars.find((p) => p.id === s.id)
+      return s.creditedDate && (!prev || !prev.creditedDate)
+    })
+    const newlyCredited = newlyCreditedRows.length
     const nextTotal = allRemaining
       ? remittanceBefore.scholarCount
       : Math.min(
@@ -1232,9 +1252,7 @@ export function StoreProvider({ children }) {
     })
 
     if (!res.ok || allRemaining) return
-    const names = remittanceBefore.scholars
-      .filter((s) => scholarIds.includes(s.id) && !s.creditedDate)
-      .map((s) => s.name)
+    const names = newlyCreditedRows.map((s) => s.name)
     const list =
       names.length > 1
         ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
@@ -1484,32 +1502,42 @@ export function StoreProvider({ children }) {
     number,
     amount,
     proofLabel,
+    scholarIds = [],
     scholarCount,
   }) => {
-    const school = dataRef.current.schools.find((s) => s.id === schoolId)
-    const id = number.replace(/[^0-9-]/g, '') || `rem-${Date.now()}`
-    const schoolScholars = dataRef.current.scholars
-      .filter((s) => s.schoolId === schoolId)
-      .slice(0, 5)
+    const trimmedNumber = String(number || '').trim()
+    const trimmedProof = String(proofLabel || '').trim()
+    const chosenRows = dataRef.current.scholars
+      .filter((s) => s.schoolId === schoolId && scholarIds.includes(s.id))
       .map((s) => ({
         id: s.id,
         name: s.name,
         scholarNumber: s.scholarNumber,
         creditedDate: '',
       }))
+    const effectiveCount = scholarCount ?? chosenRows.length
+    if (!trimmedNumber || !trimmedProof || effectiveCount <= 0) {
+      showToast(
+        'Enter the check or LDDAP number, attach proof, and choose at least one scholar before sending.',
+        'error',
+      )
+      return { ok: false }
+    }
+    const school = dataRef.current.schools.find((s) => s.id === schoolId)
+    const id = trimmedNumber.replace(/[^0-9-]/g, '') || `rem-${Date.now()}`
     const newRem = {
       id,
-      number,
+      number: trimmedNumber,
       schoolId,
       schoolName: school ? school.short : schoolId,
       term,
       sentDate: formatNowShort(),
       amount,
-      scholarCount: scholarCount || Math.max(schoolScholars.length, 1),
-      proofLabel: proofLabel || 'LDDAP-ADA, 2 pages',
+      scholarCount: effectiveCount,
+      proofLabel: trimmedProof,
       status: 'sent',
       disputeReason: '',
-      scholars: schoolScholars,
+      scholars: chosenRows,
       creditedTotalBase: 0,
     }
     return runMutation({
@@ -1884,25 +1912,36 @@ export function StoreProvider({ children }) {
   }
 
   // ---- Central Office actions ----
-  const removeBatchScholarCentral = ({ batchId, scholarId, reason }) => {
+  const removeBatchScholarCentral = ({ batchId, scholarId, scholarRow, reason }) => {
     const reviewer = activeRole?.who || 'Paolo Reyes'
     return updateBatch(
       batchId,
       (b) => {
         const target = b.scholars.find((s) => s.id === scholarId)
-        if (!target || target.removed) return b
+        if (target?.removed) return b
+        const removeNote = `removed ${formatNowShort()} by ${reviewer}: “${reason}”`
+        const nextScholars = target
+          ? b.scholars.map((s) =>
+              s.id === scholarId ? { ...s, removed: true, removeReason: removeNote } : s,
+            )
+          : scholarRow
+            ? [
+                ...b.scholars,
+                {
+                  id: scholarRow.id,
+                  name: scholarRow.name,
+                  school: scholarRow.school,
+                  scholarNumber: scholarRow.scholarNumber,
+                  amount: scholarRow.amount,
+                  removed: true,
+                  removeReason: removeNote,
+                },
+              ]
+            : b.scholars
         return {
           ...b,
           totalCount: Math.max(0, b.totalCount - 1),
-          scholars: b.scholars.map((s) =>
-            s.id === scholarId
-              ? {
-                  ...s,
-                  removed: true,
-                  removeReason: `removed ${formatNowShort()} by ${reviewer}: “${reason}”`,
-                }
-              : s,
-          ),
+          scholars: nextScholars,
         }
       },
       {
@@ -1912,7 +1951,7 @@ export function StoreProvider({ children }) {
           action: 'BATCH_SCHOLAR_REMOVED',
           entityType: 'release_batch',
           entityId: batchId,
-          summary: `Removed scholar ${scholarId} from batch ${batchId}`,
+          summary: `Removed scholar ${scholarRow?.name || scholarId} from batch ${batchId}`,
           afterState: `reason: ${reason}`,
         },
       },
@@ -1967,21 +2006,33 @@ export function StoreProvider({ children }) {
     if (res.ok) navigate('central-batches')
   }
 
-  const releaseBatchCentral = ({ batchId, releasedDate }) => {
+  const releaseBatchCentral = ({ batchId, releasedDate, releaseRef = '' }) => {
     const dateLabel = releasedDate || formatNowShort()
+    const cleanRef = String(releaseRef || '').trim()
     return updateBatch(
       batchId,
-      (b) => ({ ...b, status: 'released', releasedDate: dateLabel }),
+      (b) => ({
+        ...b,
+        status: 'released',
+        releasedDate: dateLabel,
+        releaseRef: cleanRef,
+      }),
       {
         silent: false,
-        successMsg: `The release is recorded: ${dateLabel}.`,
+        successMsg: cleanRef
+          ? `The release is recorded: ${dateLabel} (${cleanRef}).`
+          : `The release is recorded: ${dateLabel}.`,
         audit: {
           action: 'BATCH_RELEASED',
           entityType: 'release_batch',
           entityId: batchId,
-          summary: `Recorded stipend release for batch ${batchId} (${dateLabel})`,
+          summary: cleanRef
+            ? `Recorded stipend release for batch ${batchId} (${dateLabel} · ${cleanRef})`
+            : `Recorded stipend release for batch ${batchId} (${dateLabel})`,
           beforeState: 'status: approved',
-          afterState: `status: released · date: ${dateLabel}`,
+          afterState: cleanRef
+            ? `status: released · date: ${dateLabel} · ref: ${cleanRef}`
+            : `status: released · date: ${dateLabel}`,
         },
       },
     )

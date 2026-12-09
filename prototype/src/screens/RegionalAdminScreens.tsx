@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, Plus, Search, Upload } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { PageHeader, StatusBadge } from '../components/ui-helpers.tsx'
+import { computeBatchTotals, formatPesos, parsePesos } from '../lib/money.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -42,18 +43,6 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-
-// Amounts are typed by the Regional Office (FR-REL-001 rule 2: the system does not work
-// them out), so the field only checks that it is a peso amount above zero, and tidies it to
-// "₱32,000" when the person leaves the field.
-function parsePesos(value: string): number | null {
-  const digits = value.replace(/[₱,\s]/g, '').replace(/^PHP/i, '')
-  if (!/^\d+(\.\d{1,2})?$/.test(digits)) return null
-  const amount = Number(digits)
-  return amount > 0 ? amount : null
-}
-const formatPesos = (amount: number) =>
-  `₱${amount.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
 
 export function RegionalReleaseBatch() {
   const {
@@ -188,6 +177,8 @@ export function RegionalReleaseBatch() {
 
   const isResend = batch?.status === 'returned'
   const sendLabel = isResend ? 'Send it again' : 'Send to Central Office'
+  const batchTotals = batch ? computeBatchTotals(batch) : null
+  const totalFormatted = batchTotals ? formatPesos(batchTotals.totalAmount) : '₱0'
   const scholarCount = batch
     ? `${batch.totalCount} ${batch.totalCount === 1 ? 'scholar' : 'scholars'}`
     : ''
@@ -443,7 +434,7 @@ export function RegionalReleaseBatch() {
                                       ? `amount-error-${s.id}`
                                       : undefined
                                   }
-                                  className="h-8 w-28 text-right font-mono text-sm tabular-nums"
+                                  className="h-8 w-28 text-right text-sm font-medium tabular-nums"
                                   onChange={(e) => {
                                     updateAmount(s.id, e.target.value)
                                     setSendError('')
@@ -537,13 +528,28 @@ export function RegionalReleaseBatch() {
                     </div>
                   )}
 
-                  {batch.totalCount > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      Showing {batch.scholars.filter((s) => !s.removed).length} of{' '}
-                      {batch.totalCount}
-                      {batch.scholars.some((s) => s.removed) &&
-                        ` · ${batch.scholars.filter((s) => s.removed).length} removed by Central Office`}
-                    </p>
+                  {batch.totalCount > 0 && batchTotals && (
+                    <div
+                      aria-live="polite"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-3"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-medium">
+                          Batch total ({scholarCount})
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Showing {batch.scholars.filter((s) => !s.removed).length} of{' '}
+                          {batch.totalCount}
+                          {batch.scholars.some((s) => s.removed) &&
+                            ` · ${batch.scholars.filter((s) => s.removed).length} removed by Central Office`}
+                          {batchTotals.invalidCount > 0 &&
+                            ` · ${batchTotals.invalidCount} invalid ${batchTotals.invalidCount === 1 ? 'amount' : 'amounts'} excluded`}
+                        </p>
+                      </div>
+                      <p className="font-display text-lg font-semibold tracking-tight tabular-nums">
+                        {totalFormatted}
+                      </p>
+                    </div>
                   )}
                 </CardContent>
               </Card>
@@ -584,13 +590,13 @@ export function RegionalReleaseBatch() {
                     }
                     title={
                       isResend
-                        ? `Send ${batch.id} to Central Office again?`
-                        : `Send ${batch.id} to Central Office?`
+                        ? `Send ${batch.id} (${totalFormatted}) to Central Office again?`
+                        : `Send ${batch.id} (${totalFormatted}) to Central Office?`
                     }
                     description={
                       isResend
-                        ? `${scholarCount}, ${batch.benefits.join('; ')}, with your corrections. Central Office checks it again, and you can't change it unless they return it again.`
-                        : `${scholarCount}, ${batch.benefits.join('; ')}, with the amounts you entered. ${batch.totalCount === 1 ? 'The scholar sees' : 'These scholars see'} "Sent to Central Office" on their status. You can't change the batch unless Central Office returns it.`
+                        ? `${totalFormatted} for ${scholarCount} (${batch.benefits.join('; ')}), with your corrections. Central Office checks it again, and you can't change it unless they return it again.`
+                        : `${totalFormatted} for ${scholarCount} (${batch.benefits.join('; ')}), with the amounts you entered. ${batch.totalCount === 1 ? 'The scholar sees' : 'These scholars see'} "Sent to Central Office" on their status. You can't change the batch unless Central Office returns it.`
                     }
                     confirmLabel={sendLabel}
                     onConfirm={() => sendBatchToCentral(batch.id, isResend)}
@@ -641,6 +647,10 @@ export function RegionalReleaseBatch() {
                     >
                       {b.benefits.join(', ')}
                     </p>
+                    <p className="mt-0.5 text-xs font-medium text-foreground/80 tabular-nums">
+                      {b.totalCount} {b.totalCount === 1 ? 'scholar' : 'scholars'} ·{' '}
+                      {formatPesos(computeBatchTotals(b).totalAmount)}
+                    </p>
                   </div>
                   <StatusBadge
                     status={b.status}
@@ -666,17 +676,58 @@ export function RegionalRemittance() {
 
   const [schoolId, setSchoolId] = useState('citu')
   const [term, setTerm] = useState('1st Semester, AY 2026–2027')
-  const [number, setNumber] = useState('LDDAP-ADA 2026-09-0420')
-  const [amount, setAmount] = useState('₱920,000')
+  const [number, setNumber] = useState('')
+  const [amount, setAmount] = useState('')
   const [proofName, setProofName] = useState('')
-  const [chosenScholars, setChosenScholars] = useState(['s-bea', 's-jomar', 's-kristine'])
+  const [chosenScholars, setChosenScholars] = useState<string[]>([])
+  const [remError, setRemError] = useState('')
+  const [confirmRemOpen, setConfirmRemOpen] = useState(false)
 
   const activeDisputed =
     mode !== 'record' ? data.remittances.find((r) => r.id === mode) : null
   const [fixNumber, setFixNumber] = useState('LDDAP-ADA 2026-09-0398')
   const [fixAmount, setFixAmount] = useState('₱540,000')
+  const [fixError, setFixError] = useState('')
 
   const selectedSchool = data.schools.find((s) => s.id === schoolId)
+  const schoolScholars = data.scholars.filter((s) => s.schoolId === schoolId)
+  const parsedAmount = parsePesos(amount)
+  const formattedAmount =
+    parsedAmount !== null ? formatPesos(parsedAmount) : amount.trim()
+
+  // Warn when the entered peso amount matches an existing remittance so staff can
+  // catch duplicate LDDAP-ADA entries before sending them to the school.
+  const duplicateRemittance =
+    parsedAmount !== null
+      ? data.remittances.find((r) => parsePesos(r.amount) === parsedAmount)
+      : null
+
+  const checkRemittanceSend = () => {
+    if (!number.trim()) {
+      setRemError('Enter the check or LDDAP-ADA number before sending.')
+      document.getElementById('rem-num')?.focus()
+      return false
+    }
+    if (parsedAmount === null) {
+      setRemError('Enter a valid peso amount greater than zero, like ₱920,000.')
+      document.getElementById('rem-amt')?.focus()
+      return false
+    }
+    if (!proofName.trim()) {
+      setRemError('Attach the scanned LDDAP-ADA or check as proof before sending.')
+      document.getElementById('rem-proof-trigger')?.focus()
+      return false
+    }
+    if (chosenScholars.length === 0) {
+      setRemError(
+        'Choose at least one scholar covered by this remittance before sending.',
+      )
+      document.getElementById('rem-scholars-trigger')?.focus()
+      return false
+    }
+    setRemError('')
+    return true
+  }
 
   return (
     <div className="space-y-6">
@@ -704,7 +755,14 @@ export function RegionalRemittance() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="rem-school">School</Label>
-                    <Select value={schoolId} onValueChange={setSchoolId}>
+                    <Select
+                      value={schoolId}
+                      onValueChange={(next) => {
+                        setSchoolId(next)
+                        setChosenScholars([])
+                        setRemError('')
+                      }}
+                    >
                       <SelectTrigger id="rem-school" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
@@ -741,50 +799,102 @@ export function RegionalRemittance() {
                     <Input
                       id="rem-num"
                       className="font-mono"
+                      placeholder="e.g. LDDAP-ADA 2026-09-0420"
                       value={number}
-                      onChange={(e) => setNumber(e.target.value)}
+                      onChange={(e) => {
+                        setNumber(e.target.value)
+                        if (remError) setRemError('')
+                      }}
                     />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="rem-amt">Amount</Label>
                     <Input
                       id="rem-amt"
-                      className="font-mono tabular-nums"
+                      inputMode="decimal"
+                      className="tabular-nums"
+                      placeholder="e.g. ₱920,000"
                       value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
+                      onChange={(e) => {
+                        setAmount(e.target.value)
+                        if (remError) setRemError('')
+                      }}
+                      onBlur={() => {
+                        if (
+                          parsedAmount !== null &&
+                          formatPesos(parsedAmount) !== amount
+                        ) {
+                          setAmount(formatPesos(parsedAmount))
+                        }
+                      }}
                     />
                   </div>
                 </div>
 
+                {duplicateRemittance && (
+                  <Alert role="status">
+                    <AlertTriangle className="size-4" />
+                    <AlertTitle>Same amount as an existing remittance</AlertTitle>
+                    <AlertDescription>
+                      <span className="font-mono">{duplicateRemittance.number}</span> (
+                      {duplicateRemittance.schoolName}, {duplicateRemittance.term}) is
+                      already recorded for {duplicateRemittance.amount}. Check that this
+                      isn't a duplicate before sending.
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 <div className="space-y-1.5">
-                  <Label>Proof</Label>
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed bg-muted/30 px-4 py-6 text-center hover:bg-muted/50">
+                  <Label>Proof (required)</Label>
+                  <label
+                    id="rem-proof-trigger"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        e.currentTarget.querySelector('input')?.click()
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed bg-muted/30 px-4 py-6 text-center hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
                     <input
                       type="file"
                       hidden
                       accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) => setProofName(e.target.files?.[0]?.name || '')}
+                      onChange={(e) => {
+                        setProofName(e.target.files?.[0]?.name || '')
+                        if (remError) setRemError('')
+                      }}
                     />
                     <Upload className="size-5 text-muted-foreground" />
                     <span className="text-sm font-medium">
                       {proofName || 'Choose the scanned LDDAP-ADA or check'}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Kept in private storage
+                      {proofName
+                        ? 'Attached · kept in private storage'
+                        : 'Required · PDF, JPG, or PNG'}
                     </span>
                   </label>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/30 px-4 py-3">
                   <div className="text-sm">
-                    <span className="font-medium">{chosenScholars.length}</span> of{' '}
-                    {selectedSchool?.short}'s {selectedSchool?.scholarsCount || 0}{' '}
-                    scholars chosen
+                    <span className="font-medium tabular-nums">
+                      {chosenScholars.length}
+                    </span>{' '}
+                    of {selectedSchool?.short}'s {schoolScholars.length} listed scholars
+                    chosen
                   </div>
 
                   <Dialog>
                     <DialogTrigger asChild>
-                      <Button type="button" variant="outline" size="sm">
+                      <Button
+                        id="rem-scholars-trigger"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                      >
                         Choose scholars
                       </Button>
                     </DialogTrigger>
@@ -797,52 +907,105 @@ export function RegionalRemittance() {
                           Select the scholars covered by this LDDAP-ADA.
                         </DialogDescription>
                       </DialogHeader>
+                      {schoolScholars.length > 0 && (
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>
+                            {chosenScholars.length} of {schoolScholars.length} selected
+                          </span>
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setChosenScholars(schoolScholars.map((s) => s.id))
+                                if (remError) setRemError('')
+                              }}
+                            >
+                              Select all
+                            </Button>
+                            {chosenScholars.length > 0 && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setChosenScholars([])}
+                              >
+                                Clear
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       <div className="max-h-72 space-y-2 overflow-y-auto py-2">
-                        {data.scholars
-                          .filter((s) => s.schoolId === schoolId)
-                          .map((s) => (
+                        {schoolScholars.length === 0 ? (
+                          <p className="py-6 text-center text-sm text-muted-foreground">
+                            No scholars listed under {selectedSchool?.short} yet.
+                          </p>
+                        ) : (
+                          schoolScholars.map((s) => (
                             <label
                               key={s.id}
                               className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/40 touch:min-h-11"
                             >
                               <Checkbox
                                 checked={chosenScholars.includes(s.id)}
-                                onCheckedChange={() =>
+                                onCheckedChange={() => {
                                   setChosenScholars((prev) =>
                                     prev.includes(s.id)
                                       ? prev.filter((x) => x !== s.id)
                                       : [...prev, s.id],
                                   )
-                                }
+                                  if (remError) setRemError('')
+                                }}
                               />
                               <span>{s.name}</span>
                               <span className="ml-auto font-mono text-xs text-muted-foreground">
                                 {s.scholarNumber}
                               </span>
                             </label>
-                          ))}
+                          ))
+                        )}
                       </div>
                       <DialogFooter showCloseButton />
                     </DialogContent>
                   </Dialog>
                 </div>
 
-                {/* Money leaves DOST here, so it asks first, like "Send to Central
-                    Office" on a release batch: the same weight, the same pattern. */}
+                {remError && (
+                  <p role="alert" className="text-sm font-medium text-destructive">
+                    {remError}
+                  </p>
+                )}
+
+                {/* Money leaves DOST here, so it validates first (no invented fallbacks)
+                    and asks before sending, with the exact amount, count, and proof. */}
                 <ConfirmAction
-                  title={`Send ${number} to ${selectedSchool?.short}?`}
-                  description={`${amount} for ${chosenScholars.length || 12} scholars, ${term}, with ${proofName || 'LDDAP-ADA, 2 pages'} as proof. ${selectedSchool?.short}'s coordinator checks it against the school's billing, then confirms it or disputes it.`}
+                  open={confirmRemOpen}
+                  onOpenChange={(next) =>
+                    setConfirmRemOpen(next ? checkRemittanceSend() : false)
+                  }
+                  title={`Send ${number.trim()} (${formattedAmount}) to ${selectedSchool?.short}?`}
+                  description={`${formattedAmount} for ${chosenScholars.length} ${chosenScholars.length === 1 ? 'scholar' : 'scholars'}, ${term}, with ${proofName} as proof.${duplicateRemittance ? ` Note: ${duplicateRemittance.number} already has the same amount (${duplicateRemittance.amount}).` : ''} ${selectedSchool?.short}'s coordinator checks it against the school's billing, then confirms it or disputes it.`}
                   confirmLabel={`Send to ${selectedSchool?.short}`}
-                  onConfirm={() =>
-                    recordNewRemittance({
+                  onConfirm={async () => {
+                    const res = await recordNewRemittance({
                       schoolId,
                       term,
-                      number,
-                      amount,
-                      proofLabel: proofName || 'LDDAP-ADA, 2 pages',
-                      scholarCount: chosenScholars.length || 12,
+                      number: number.trim(),
+                      amount: formattedAmount,
+                      proofLabel: proofName.trim(),
+                      scholarIds: chosenScholars,
+                      scholarCount: chosenScholars.length,
                     })
-                  }
+                    if (res?.ok !== false) {
+                      setNumber('')
+                      setAmount('')
+                      setProofName('')
+                      setChosenScholars([])
+                      setRemError('')
+                    }
+                  }}
                 >
                   <Button type="button">Send to {selectedSchool?.short}</Button>
                 </ConfirmAction>
@@ -892,22 +1055,42 @@ export function RegionalRemittance() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Check or LDDAP number</Label>
+                      <Label htmlFor="fix-rem-num">Check or LDDAP number</Label>
                       <Input
+                        id="fix-rem-num"
                         className="font-mono"
                         value={fixNumber}
-                        onChange={(e) => setFixNumber(e.target.value)}
+                        onChange={(e) => {
+                          setFixNumber(e.target.value)
+                          if (fixError) setFixError('')
+                        }}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Amount</Label>
+                      <Label htmlFor="fix-rem-amt">Amount</Label>
                       <Input
-                        className="font-mono tabular-nums"
+                        id="fix-rem-amt"
+                        inputMode="decimal"
+                        className="tabular-nums"
                         value={fixAmount}
-                        onChange={(e) => setFixAmount(e.target.value)}
+                        onChange={(e) => {
+                          setFixAmount(e.target.value)
+                          if (fixError) setFixError('')
+                        }}
+                        onBlur={() => {
+                          const parsed = parsePesos(fixAmount)
+                          if (parsed !== null && formatPesos(parsed) !== fixAmount) {
+                            setFixAmount(formatPesos(parsed))
+                          }
+                        }}
                       />
                     </div>
                   </div>
+                  {fixError && (
+                    <p role="alert" className="text-sm font-medium text-destructive">
+                      {fixError}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-4 py-2.5 text-sm">
                     <button
                       type="button"
@@ -932,13 +1115,25 @@ export function RegionalRemittance() {
                   {activeDisputed.status === 'disputed' && (
                     <Button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        if (!fixNumber.trim()) {
+                          setFixError('Enter the check or LDDAP-ADA number.')
+                          document.getElementById('fix-rem-num')?.focus()
+                          return
+                        }
+                        const parsed = parsePesos(fixAmount)
+                        if (parsed === null) {
+                          setFixError('Enter a valid peso amount greater than zero.')
+                          document.getElementById('fix-rem-amt')?.focus()
+                          return
+                        }
+                        setFixError('')
                         resendDisputedRemittance({
                           remittanceId: activeDisputed.id,
-                          number: fixNumber,
-                          amount: fixAmount,
+                          number: fixNumber.trim(),
+                          amount: formatPesos(parsed),
                         })
-                      }
+                      }}
                     >
                       Send the corrected remittance
                     </Button>

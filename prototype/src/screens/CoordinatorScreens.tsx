@@ -29,6 +29,7 @@ import {
   readableTextOn,
 } from '../lib/contrast.ts'
 import { SCHOOL_ACCENT_FALLBACK, SCHOOL_PRIMARY_FALLBACK } from '../lib/brand.ts'
+import { expandRemittanceScholars, formatPesos } from '../lib/money.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -708,6 +709,8 @@ export function CoordinatorRemittances() {
   // Search over the remittance's list of scholars, shown both before "It matches" (to
   // check against the school's billing) and while crediting.
   const [listQuery, setListQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 10
 
   const openRemittance = (id: string) =>
     navigate('coordinator-remittances', { remittance: id })
@@ -716,10 +719,15 @@ export function CoordinatorRemittances() {
   useEffect(() => {
     setCheckedIds([])
     setListQuery('')
+    setPage(1)
     setDisputing(false)
     setDisputeText('')
     setDisputeErr('')
   }, [active?.id])
+
+  useEffect(() => {
+    setPage(1)
+  }, [listQuery])
 
   // Focus follows the dispute form, so a keyboard or screen-reader user is never left on
   // the page body: opening it focuses the reason box; Cancel returns to the button that
@@ -746,19 +754,28 @@ export function CoordinatorRemittances() {
     )
   }
 
-  const uncredited = (active?.scholars || []).filter((s) => !s.creditedDate)
+  const allScholars = active ? expandRemittanceScholars(active) : []
+  const totalScholarSum = allScholars.reduce((sum, s) => sum + s.amount, 0)
+  const totalSumFormatted = formatPesos(totalScholarSum)
+  const uncredited = allScholars.filter((s) => !s.creditedDate)
+  const uncreditedSum = uncredited.reduce((sum, s) => sum + s.amount, 0)
   const selectedReady = checkedIds.filter((id) => uncredited.some((s) => s.id === id))
   const creditPct = active?.scholarCount
     ? Math.round((active.creditedTotalBase / active.scholarCount) * 100)
     : 0
 
   const query = listQuery.trim().toLowerCase()
-  const shownScholars = (active?.scholars || []).filter(
+  const shownScholars = allScholars.filter(
     (s) =>
       !query || s.name.toLowerCase().includes(query) || s.scholarNumber.includes(query),
   )
-  // The search box and the "Showing n of 46" line, the same in both states. The prototype
-  // lists a few of the scholars on each remittance; the count is the whole list's.
+  const totalPages = Math.max(1, Math.ceil(shownScholars.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const pageStart = (currentPage - 1) * PAGE_SIZE
+  const pagedScholars = shownScholars.slice(pageStart, pageStart + PAGE_SIZE)
+
+  // The search box and the paginated footer + sum line, shared by both states so the
+  // coordinator can inspect every scholar and verify that the rows sum to the total.
   const listSearch = active && (
     <div className="space-y-1.5">
       <Label htmlFor="remit-search">Find a scholar on this list</Label>
@@ -777,15 +794,52 @@ export function CoordinatorRemittances() {
     </div>
   )
   const listCount = active && (
-    <p
-      id="remit-search-count"
-      className="text-xs text-muted-foreground"
-      aria-live="polite"
-    >
-      {query && shownScholars.length === 0
-        ? `No scholar on this list matches “${listQuery.trim()}”. Check the spelling, or search by scholar number.`
-        : `Showing ${shownScholars.length} of ${active.scholarCount}`}
-    </p>
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
+        <span className="text-muted-foreground">
+          Sum of {allScholars.length} {allScholars.length === 1 ? 'scholar' : 'scholars'}
+        </span>
+        <span className="font-semibold tabular-nums">{totalSumFormatted}</span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p
+          id="remit-search-count"
+          className="text-xs text-muted-foreground tabular-nums"
+          aria-live="polite"
+        >
+          {query && shownScholars.length === 0
+            ? `No scholar on this list matches “${listQuery.trim()}”. Check the spelling, or search by scholar number.`
+            : shownScholars.length === 0
+              ? 'No scholars on this list.'
+              : `Showing ${pageStart + 1}–${pageStart + pagedScholars.length} of ${shownScholars.length}${query ? ` matching (out of ${allScholars.length})` : ''}`}
+        </p>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
+              Page {currentPage} of {totalPages}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
   )
 
   const handleDispute = () => {
@@ -832,7 +886,7 @@ export function CoordinatorRemittances() {
                   <div className="grid grid-cols-1 gap-4 rounded-lg bg-muted/40 p-4 sm:grid-cols-3">
                     <div>
                       <p className="text-xs text-muted-foreground">Amount</p>
-                      <p className="font-mono text-base font-semibold tabular-nums">
+                      <p className="font-display text-base font-semibold tabular-nums">
                         {active.amount}
                       </p>
                     </div>
@@ -899,12 +953,20 @@ export function CoordinatorRemittances() {
                       className="card-flush divide-y"
                       aria-label={`Scholars on ${active.number}`}
                     >
-                      {shownScholars.map((s) => (
-                        <li key={s.id} className="px-4 py-3">
-                          <p className="text-sm font-medium">{s.name}</p>
-                          <p className="font-mono text-xs text-muted-foreground">
-                            {s.scholarNumber}
-                          </p>
+                      {pagedScholars.map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex items-center justify-between gap-3 px-4 py-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">{s.name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">
+                              {s.scholarNumber}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-sm font-semibold tabular-nums">
+                            {s.amountFormatted}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -1011,16 +1073,16 @@ export function CoordinatorRemittances() {
                   <CardContent className="space-y-4">
                     {listSearch}
                     <div className="card-flush divide-y">
-                      {shownScholars.map((s) => {
+                      {pagedScholars.map((s) => {
                         const isDone = Boolean(s.creditedDate)
                         return (
                           <label
                             key={s.id}
-                            className={`flex items-center justify-between gap-3 px-4 py-3 ${
+                            className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
                               isDone ? '' : 'cursor-pointer hover:bg-muted/40'
                             }`}
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
                               {/* A credited scholar's box stays ticked and locked, so the
                                   box and its "Credited 20 Sep" pill say the same thing. */}
                               <Checkbox
@@ -1028,24 +1090,29 @@ export function CoordinatorRemittances() {
                                 checked={isDone ? true : checkedIds.includes(s.id)}
                                 onCheckedChange={() => toggleCheck(s.id)}
                               />
-                              <div>
+                              <div className="min-w-0">
                                 <p className="text-sm font-medium">{s.name}</p>
                                 <p className="font-mono text-xs text-muted-foreground">
                                   {s.scholarNumber}
                                 </p>
                               </div>
                             </div>
-                            {/* Not credited yet is a step not reached, so it is the grey
-                                not-started pill, not amber (amber means submitted or
-                                sent: DESIGN.md, the One Meaning Rule). */}
-                            {isDone ? (
-                              <StatusBadge
-                                status="verified"
-                                label={`Credited ${s.creditedDate}`}
-                              />
-                            ) : (
-                              <StatusBadge status="not_started" label="Not yet" />
-                            )}
+                            <div className="flex items-center gap-3">
+                              <span className="text-sm font-semibold tabular-nums">
+                                {s.amountFormatted}
+                              </span>
+                              {/* Not credited yet is a step not reached, so it is the grey
+                                  not-started pill, not amber (amber means submitted or
+                                  sent: DESIGN.md, the One Meaning Rule). */}
+                              {isDone ? (
+                                <StatusBadge
+                                  status="verified"
+                                  label={`Credited ${s.creditedDate}`}
+                                />
+                              ) : (
+                                <StatusBadge status="not_started" label="Not yet" />
+                              )}
+                            </div>
                           </label>
                         )
                       })}
@@ -1061,6 +1128,7 @@ export function CoordinatorRemittances() {
                           creditRemittanceScholars({
                             remittanceId: active.id,
                             scholarIds: selectedReady,
+                            scholarMeta: allScholars,
                             allRemaining: false,
                           })
                           setCheckedIds([])
@@ -1079,7 +1147,7 @@ export function CoordinatorRemittances() {
                       </Button>
                       <ConfirmAction
                         title="Credit everyone left?"
-                        description={`${active.scholarCount - active.creditedTotalBase} scholars on ${active.number} are not credited yet, including the ones not shown here. Each sees "${active.schoolName} credited it to your account" today.`}
+                        description={`${active.scholarCount - active.creditedTotalBase} scholars (${formatPesos(uncreditedSum)}) on ${active.number} are not credited yet. Each sees "${active.schoolName} credited it to your account" today.`}
                         confirmLabel="Credit everyone left"
                         onConfirm={() =>
                           creditRemittanceScholars({

@@ -21,6 +21,12 @@ import {
 } from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { DEMO_TODAY_ISO, isoToLong, longToIso } from '../lib/dates.ts'
+import {
+  computeBatchTotals,
+  expandBatchScholars,
+  formatPesos,
+  parsePesos,
+} from '../lib/money.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -78,6 +84,10 @@ export function CentralHome() {
     (sum: number, s: any) => sum + (s.clearedCount || 0),
     0,
   )
+  const totalWaitingPesos = batchesWaiting.reduce(
+    (sum: number, b: any) => sum + computeBatchTotals(b).totalAmount,
+    0,
+  )
   const clearedPct = totalScholars ? Math.round((totalCleared / totalScholars) * 100) : 0
 
   return (
@@ -110,7 +120,7 @@ export function CentralHome() {
         <StatCard
           label="Batches awaiting action"
           value={batchesWaiting.length}
-          hint={`${nonDraftBatches.filter((b: any) => b.status === 'sent').length} to approve · ${nonDraftBatches.filter((b: any) => b.status === 'approved').length} to release`}
+          hint={`${formatPesos(totalWaitingPesos)} total · ${nonDraftBatches.filter((b: any) => b.status === 'sent').length} to approve · ${nonDraftBatches.filter((b: any) => b.status === 'approved').length} to release`}
           icon={Layers}
         />
         <StatCard
@@ -157,31 +167,38 @@ export function CentralHome() {
                       <TableHead>Batch</TableHead>
                       <TableHead>Region</TableHead>
                       <TableHead className="text-right">Scholars</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {batchesWaiting.map((b: any) => (
-                      <TableRow key={b.id}>
-                        <TableCell className="font-mono font-medium">{b.id}</TableCell>
-                        <TableCell>{b.region}</TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">
-                          {b.totalCount}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={b.status} />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            onClick={() => navigate('central-batch', { batchId: b.id })}
-                          >
-                            {b.status === 'sent' ? 'Review' : 'Record release'}
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {batchesWaiting.map((b: any) => {
+                      const totals = computeBatchTotals(b)
+                      return (
+                        <TableRow key={b.id}>
+                          <TableCell className="font-mono font-medium">{b.id}</TableCell>
+                          <TableCell>{b.region}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {b.totalCount}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {formatPesos(totals.totalAmount)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={b.status} />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              size="sm"
+                              onClick={() => navigate('central-batch', { batchId: b.id })}
+                            >
+                              {b.status === 'sent' ? 'Review' : 'Record release'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -202,17 +219,16 @@ export function CentralHome() {
                 No pending proposals.
               </p>
             ) : (
-              pendingProposals.slice(0, 4).map((p: any) => (
-                <div
-                  key={p.id}
-                  className="rounded-xl border border-border/70 bg-muted/40 p-3"
-                >
-                  <p className="text-sm font-semibold">{p.title}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {p.region} · {p.sentDate}
-                  </p>
-                </div>
-              ))
+              <div className="card-flush divide-y">
+                {pendingProposals.slice(0, 4).map((p: any) => (
+                  <div key={p.id} className="px-3.5 py-3">
+                    <p className="text-sm font-semibold">{p.title}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {p.region} · {p.sentDate}
+                    </p>
+                  </div>
+                ))}
+              </div>
             )}
             <Button
               variant="outline"
@@ -359,6 +375,7 @@ export function CentralBatches() {
                         <TableHead>Region</TableHead>
                         <TableHead>Benefits</TableHead>
                         <TableHead className="text-right">Scholars</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
                         <TableHead>Sent</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="text-right" />
@@ -366,6 +383,7 @@ export function CentralBatches() {
                     </TableHeader>
                     <TableBody>
                       {visibleBatches.map((b) => {
+                        const totals = computeBatchTotals(b)
                         const statusLabel =
                           b.status === 'approved'
                             ? `Approved ${b.approvedDate}`
@@ -389,8 +407,11 @@ export function CentralBatches() {
                                 ? `${b.benefits.length} benefits`
                                 : b.benefits[0]}
                             </TableCell>
-                            <TableCell className="text-right font-mono tabular-nums">
+                            <TableCell className="text-right tabular-nums">
                               {b.totalCount}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums">
+                              {formatPesos(totals.totalAmount)}
                             </TableCell>
                             <TableCell className="font-mono text-xs text-muted-foreground">
                               {b.sentDate || '–'}
@@ -484,9 +505,42 @@ export function CentralBatch() {
   // "Funds released on" is a real date: no later than today (20 September 2026), since a
   // release is recorded after it happens, and no earlier than the day the batch was approved.
   const [releaseIso, setReleaseIso] = useState(DEMO_TODAY_ISO)
+  const [releaseRef, setReleaseRef] = useState('')
+  const [releaseRefTouched, setReleaseRefTouched] = useState(false)
+  const [showAllScholars, setShowAllScholars] = useState(false)
+  const [scholarQuery, setScholarQuery] = useState('')
   const [err, setErr] = useState('')
 
+  useEffect(() => {
+    setShowAllScholars(false)
+    setScholarQuery('')
+    setReleaseRef('')
+    setReleaseRefTouched(false)
+    setReturningBatch(false)
+    setReturnReason('')
+    setErr('')
+  }, [batch?.id])
+
   if (!batch) return null
+
+  const allScholars = expandBatchScholars(batch)
+  const totals = computeBatchTotals(batch)
+  const totalFormatted = formatPesos(totals.totalAmount)
+  const queryNorm = scholarQuery.trim().toLowerCase()
+  const filteredScholars = queryNorm
+    ? allScholars.filter(
+        (s) =>
+          s.name.toLowerCase().includes(queryNorm) ||
+          s.school.toLowerCase().includes(queryNorm) ||
+          s.scholarNumber.toLowerCase().includes(queryNorm),
+      )
+    : allScholars
+  const PREVIEW_LIMIT = 5
+  const displayedScholars =
+    showAllScholars || queryNorm
+      ? filteredScholars
+      : filteredScholars.slice(0, PREVIEW_LIMIT)
+  const hiddenCount = Math.max(0, filteredScholars.length - displayedScholars.length)
 
   // Batch records keep short dates ("15 Sep"); every batch in the prototype is from 2026.
   const approvedIso = longToIso(`${batch.approvedDate || ''} 2026`)
@@ -498,6 +552,10 @@ export function CentralBatch() {
       : approvedIso && releaseIso < approvedIso
         ? `Pick ${isoToLong(approvedIso)} or later: the batch was approved then.`
         : ''
+  const releaseRefError = !releaseRef.trim()
+    ? 'Enter the LDDAP-ADA or advice reference number for this release.'
+    : ''
+  const canRecordRelease = !releaseError && !releaseRefError
 
   const badgeLabel =
     batch.status === 'sent'
@@ -522,132 +580,206 @@ export function CentralBatch() {
           instead of sitting in a second line over the title (unslop pass, 8 December 2026). */}
       <PageHeader
         title={`Batch ${batch.id}`}
-        description={`${batch.region} · ${batch.term} · ${batch.benefits.join('; ')} · ${batch.totalCount} scholars · ${batch.startedMeta}`}
+        description={`${batch.region} · ${batch.term} · ${batch.totalCount} scholars · ${batch.startedMeta}`}
         badge={<StatusBadge status={batch.status} label={badgeLabel} />}
       />
+
+      {/* Financial summary strip: Central Office always sees the peso total and
+          per-benefit breakdown before approving or recording a release. */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Batch total</p>
+              <p className="mt-1 font-display text-2xl font-semibold tracking-tight tabular-nums">
+                {totalFormatted}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {totals.activeCount} {totals.activeCount === 1 ? 'scholar' : 'scholars'}
+                {totals.removedCount > 0 ? ` · ${totals.removedCount} removed` : ''}
+                {' · '}as {batch.region} recorded them
+              </p>
+            </div>
+            {totals.perBenefit.length > 0 && (
+              <div className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
+                {totals.perBenefit.map((item) => (
+                  <div key={item.benefit}>
+                    <p className="text-xs text-muted-foreground">{item.benefit}</p>
+                    <p className="mt-0.5 font-display text-base font-semibold tabular-nums">
+                      {formatPesos(item.amount)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Scholars and amounts</CardTitle>
-              <span className="text-xs text-muted-foreground">
-                As {batch.region} recorded them
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {totals.activeCount} active · {totalFormatted}
               </span>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
+            {allScholars.length > PREVIEW_LIMIT && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Input
+                  type="search"
+                  aria-label="Filter scholars in this batch"
+                  placeholder="Filter by name, school, or scholar number"
+                  className="max-w-sm"
+                  value={scholarQuery}
+                  onChange={(e) => setScholarQuery(e.target.value)}
+                />
+                {!queryNorm && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowAllScholars((v) => !v)}
+                  >
+                    {showAllScholars
+                      ? `Show first ${PREVIEW_LIMIT}`
+                      : `Show all ${allScholars.length} scholars`}
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="card-flush divide-y">
-              {batch.scholars.map((s) => (
-                <div key={s.id} className="space-y-3 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium">{s.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {s.school} ·{' '}
-                        {s.removed ? (
-                          s.removeReason
-                        ) : (
-                          <span className="font-mono tabular-nums">
-                            {s.scholarNumber}
+              {displayedScholars.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  No scholar in this batch matches “{scholarQuery.trim()}”.
+                </div>
+              ) : (
+                displayedScholars.map((s) => (
+                  <div key={s.id} className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{s.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {s.school} ·{' '}
+                          {s.removed ? (
+                            s.removeReason
+                          ) : (
+                            <span className="font-mono tabular-nums">
+                              {s.scholarNumber}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      {s.removed ? (
+                        <StatusBadge status="off" label="Removed" />
+                      ) : (
+                        <div className="flex items-center gap-3">
+                          <span className="text-sm font-semibold tabular-nums">
+                            {s.amount}
                           </span>
-                        )}
-                      </p>
+                          {batch.status === 'sent' && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-muted-foreground hover:text-destructive"
+                              onClick={() => {
+                                closeRemove()
+                                setRemovingId(s.id)
+                              }}
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {s.removed ? (
-                      <StatusBadge status="off" label="Removed" />
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-sm font-semibold tabular-nums">
-                          {s.amount}
-                        </span>
-                        {batch.status === 'sent' && (
+
+                    {removingId === s.id && batch.status === 'sent' && (
+                      <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+                        <Label htmlFor={`remove-reason-${s.id}`}>
+                          Why remove this scholar? (needed)
+                        </Label>
+                        <Input
+                          id={`remove-reason-${s.id}`}
+                          value={removeReason}
+                          aria-invalid={Boolean(removeErr)}
+                          aria-describedby={removeErr ? `remove-err-${s.id}` : undefined}
+                          placeholder="The reason the Regional Office and the scholar will see"
+                          onChange={(e) => {
+                            setRemoveReason(e.target.value)
+                            if (removeErr) setRemoveErr('')
+                          }}
+                        />
+                        {removeErr && (
+                          <p
+                            id={`remove-err-${s.id}`}
+                            className="text-xs font-medium text-destructive"
+                          >
+                            {removeErr}
+                          </p>
+                        )}
+                        <div className="flex gap-2">
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="sm"
-                            className="text-muted-foreground hover:text-destructive"
                             onClick={() => {
+                              if (!removeReason.trim()) {
+                                setRemoveErr(
+                                  'Enter a reason. The scholar sees it on their status.',
+                                )
+                                return
+                              }
+                              removeBatchScholarCentral({
+                                batchId: batch.id,
+                                scholarId: s.id,
+                                scholarRow: s,
+                                reason: removeReason.trim(),
+                              })
                               closeRemove()
-                              setRemovingId(s.id)
                             }}
                           >
-                            Remove
+                            Remove from the batch
                           </Button>
-                        )}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={closeRemove}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </div>
-
-                  {removingId === s.id && batch.status === 'sent' && (
-                    <div className="space-y-2 rounded-lg bg-muted/40 p-3">
-                      <Label htmlFor={`remove-reason-${s.id}`}>
-                        Why remove this scholar? (needed)
-                      </Label>
-                      <Input
-                        id={`remove-reason-${s.id}`}
-                        value={removeReason}
-                        aria-invalid={Boolean(removeErr)}
-                        aria-describedby={removeErr ? `remove-err-${s.id}` : undefined}
-                        placeholder="The reason the Regional Office and the scholar will see"
-                        onChange={(e) => {
-                          setRemoveReason(e.target.value)
-                          if (removeErr) setRemoveErr('')
-                        }}
-                      />
-                      {removeErr && (
-                        <p
-                          id={`remove-err-${s.id}`}
-                          className="text-xs font-medium text-destructive"
-                        >
-                          {removeErr}
-                        </p>
-                      )}
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => {
-                            if (!removeReason.trim()) {
-                              setRemoveErr(
-                                'Enter a reason. The scholar sees it on their status.',
-                              )
-                              return
-                            }
-                            removeBatchScholarCentral({
-                              batchId: batch.id,
-                              scholarId: s.id,
-                              reason: removeReason.trim(),
-                            })
-                            closeRemove()
-                          }}
-                        >
-                          Remove from the batch
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={closeRemove}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                ))
+              )}
             </div>
-            {/* The count is the scholars still in the batch: a removed scholar stays
-                listed, marked, but no longer counts (removeBatchScholarCentral). */}
-            <p className="text-xs text-muted-foreground">
-              Showing {batch.scholars.filter((s) => !s.removed).length} of{' '}
-              {batch.totalCount} scholars
-              {batch.scholars.some((s) => s.removed) &&
-                ` · ${batch.scholars.filter((s) => s.removed).length} removed`}{' '}
-              · amounts as {batch.region} recorded them
-            </p>
+            {/* Footer shows how many rows are visible and lets Central Office expand
+                the full list inline right where they read the count. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-xs text-muted-foreground">
+                Showing {displayedScholars.filter((s) => !s.removed).length} of{' '}
+                {totals.activeCount} {totals.activeCount === 1 ? 'scholar' : 'scholars'}
+                {totals.removedCount > 0 && ` · ${totals.removedCount} removed`}
+                {' · '}total {totalFormatted}
+              </p>
+              {hiddenCount > 0 && !queryNorm && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowAllScholars(true)}
+                >
+                  Show all {allScholars.length} scholars ({hiddenCount} more)
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -659,16 +791,16 @@ export function CentralBatch() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <ConfirmAction
-                  title={`Approve ${batch.id}?`}
-                  description={`${batch.totalCount} scholars, ${batch.benefits.join(' and ')}, with the amounts ${batch.region} recorded. ${batch.region} and these scholars see "Approved by Central Office" today. Next, you record the release.`}
-                  confirmLabel="Approve the batch"
+                  title={`Approve ${batch.id} (${totalFormatted})?`}
+                  description={`${totalFormatted} for ${totals.activeCount} ${totals.activeCount === 1 ? 'scholar' : 'scholars'} (${batch.benefits.join(' and ')}), with the amounts ${batch.region} recorded. ${batch.region} and these scholars see "Approved by Central Office" today. Next, you record the release.`}
+                  confirmLabel={`Approve ${totalFormatted}`}
                   onConfirm={() => {
                     setErr('')
                     approveBatchCentral(batch.id)
                   }}
                 >
                   <Button type="button" className="w-full">
-                    Approve the batch
+                    Approve the batch ({totalFormatted})
                   </Button>
                 </ConfirmAction>
                 <Separator />
@@ -778,23 +910,57 @@ export function CentralBatch() {
                     </p>
                   )}
                 </div>
-                {releaseError ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cb-rel-ref">LDDAP-ADA reference (needed)</Label>
+                  <Input
+                    id="cb-rel-ref"
+                    className="font-mono"
+                    placeholder="e.g. LDDAP-ADA 2026-09-0518"
+                    value={releaseRef}
+                    aria-invalid={releaseRefTouched && Boolean(releaseRefError)}
+                    aria-describedby={
+                      releaseRefTouched && releaseRefError
+                        ? 'cb-rel-ref-error'
+                        : undefined
+                    }
+                    onChange={(e) => setReleaseRef(e.target.value)}
+                    onBlur={() => setReleaseRefTouched(true)}
+                  />
+                  {releaseRefTouched && releaseRefError && (
+                    <p
+                      id="cb-rel-ref-error"
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {releaseRefError}
+                    </p>
+                  )}
+                </div>
+                {!canRecordRelease ? (
                   <Button
                     type="button"
                     className="w-full"
-                    onClick={() => document.getElementById('cb-rel-date')?.focus()}
+                    onClick={() => {
+                      setReleaseRefTouched(true)
+                      if (releaseError) {
+                        document.getElementById('cb-rel-date')?.focus()
+                      } else if (releaseRefError) {
+                        document.getElementById('cb-rel-ref')?.focus()
+                      }
+                    }}
                   >
                     Record the release
                   </Button>
                 ) : (
                   <ConfirmAction
-                    title={`Record the release of ${batch.id}?`}
-                    description={`The ${batch.totalCount} scholars in this batch see "Released by Central Office · ${releaseDate}" on their status. Record it only once the funds are released.`}
+                    title={`Record the release of ${batch.id} (${totalFormatted})?`}
+                    description={`${totalFormatted} for ${totals.activeCount} ${totals.activeCount === 1 ? 'scholar' : 'scholars'} under ${releaseRef.trim()}. Each scholar sees "Released by Central Office · ${releaseDate}" on their status. Record it only once the funds are released.`}
                     confirmLabel="Record the release"
                     onConfirm={() =>
                       releaseBatchCentral({
                         batchId: batch.id,
                         releasedDate: releaseDate,
+                        releaseRef: releaseRef.trim(),
                       })
                     }
                   >
@@ -815,8 +981,10 @@ export function CentralBatch() {
               <CheckCircle2 className="size-4" />
               <AlertTitle>Released on {batch.releasedDate}</AlertTitle>
               <AlertDescription>
-                LandBank credits scholars' accounts after this; SEIskolar cannot see that
-                step.
+                {totalFormatted} for {totals.activeCount}{' '}
+                {totals.activeCount === 1 ? 'scholar' : 'scholars'}
+                {batch.releaseRef ? ` · Ref: ${batch.releaseRef}` : ''}. LandBank credits
+                scholars' accounts after this; SEIskolar cannot see that step.
               </AlertDescription>
             </Alert>
           )}
@@ -834,6 +1002,9 @@ export function CentralBatch() {
   )
 }
 
+const BENEFIT_CEILING_MIN = 500
+const BENEFIT_CEILING_MAX = 200000
+
 export function CentralBenefits() {
   const { data, saveBenefit, addBenefitRule, changeScholarBenefit } = useStore()
   const [tab, setTab] = useState('benefits')
@@ -841,9 +1012,19 @@ export function CentralBenefits() {
   const [selectedBenefit, setSelectedBenefit] = useState(
     'Learning materials and connectivity',
   )
-  const [ceiling, setCeiling] = useState('₱10,000')
-  const [frequency, setFrequency] = useState('Each academic year')
+  const currentBenefit = data.benefits.find((b) => b.name === selectedBenefit)
+  const [ceilingNum, setCeilingNum] = useState(() => {
+    const initial = data.benefits.find(
+      (b) => b.name === 'Learning materials and connectivity',
+    )
+    const parsed = parsePesos(initial?.ceiling)
+    return parsed !== null ? String(parsed) : '10000'
+  })
+  const [frequency, setFrequency] = useState(
+    currentBenefit?.frequency || 'Each academic year',
+  )
   const [benReason, setBenReason] = useState('')
+  const [confirmBenefitOpen, setConfirmBenefitOpen] = useState(false)
 
   const [awardYear, setAwardYear] = useState('2024')
   const [schType, setSchType] = useState('RA 7687')
@@ -857,28 +1038,77 @@ export function CentralBenefits() {
   const [schReason, setSchReason] = useState('')
   const [err, setErr] = useState('')
 
-  const handleSaveBenefit = () => {
+  const affectedScholarsCount =
+    data.schools.reduce((sum: number, s: any) => sum + (s.scholarsCount || 0), 0) ||
+    data.scholars.length
+
+  const parsedCeiling = (() => {
+    const raw = ceilingNum.trim()
+    if (!raw) return null
+    const n = Number(raw)
+    return Number.isFinite(n) ? n : null
+  })()
+
+  const ceilingError =
+    parsedCeiling === null
+      ? `Enter a peso ceiling between ${formatPesos(BENEFIT_CEILING_MIN)} and ${formatPesos(BENEFIT_CEILING_MAX)}.`
+      : parsedCeiling < BENEFIT_CEILING_MIN || parsedCeiling > BENEFIT_CEILING_MAX
+        ? `Ceiling must be between ${formatPesos(BENEFIT_CEILING_MIN)} and ${formatPesos(BENEFIT_CEILING_MAX)}.`
+        : ''
+
+  const nextCeilingFormatted =
+    parsedCeiling !== null ? formatPesos(parsedCeiling) : ceilingNum
+  const prevCeilingFormatted = currentBenefit?.ceiling || ''
+  const prevFrequency = currentBenefit?.frequency || ''
+  const ceilingChanged =
+    parsedCeiling !== null && parsePesos(prevCeilingFormatted) !== parsedCeiling
+  const frequencyChanged = prevFrequency !== frequency
+  const hasBenefitChange = ceilingChanged || frequencyChanged
+
+  const checkBenefitSave = () => {
+    if (ceilingError) {
+      setErr(ceilingError)
+      document.getElementById('ben-ceil')?.focus()
+      return false
+    }
+    if (!hasBenefitChange) {
+      setErr('Change the ceiling or how often it is paid before saving.')
+      document.getElementById('ben-ceil')?.focus()
+      return false
+    }
     if (!benReason.trim()) {
       setErr('Enter a reason; it is kept with the change.')
-      return
+      document.getElementById('ben-reason')?.focus()
+      return false
     }
     setErr('')
+    return true
+  }
+
+  const handleConfirmBenefitSave = () => {
     saveBenefit({
       benefitName: selectedBenefit,
-      ceiling,
+      ceiling: nextCeilingFormatted,
       frequency,
     })
     setBenReason('')
   }
 
   const handleSaveRule = () => {
+    const yr = Number(awardYear.trim())
+    if (!/^\d{4}$/.test(awardYear.trim()) || yr < 2000 || yr > 2035) {
+      setErr('Enter a four-digit award year between 2000 and 2035.')
+      document.getElementById('rule-ay')?.focus()
+      return
+    }
     if (!ruleReason.trim()) {
       setErr('Enter a reason; it is kept with the change.')
+      document.getElementById('rule-reason')?.focus()
       return
     }
     setErr('')
     addBenefitRule({
-      awardYear,
+      awardYear: awardYear.trim(),
       scholarshipType: schType,
       benefitName: ruleBenefit,
       detail,
@@ -889,6 +1119,7 @@ export function CentralBenefits() {
   const handleSaveScholar = () => {
     if (!schReason.trim()) {
       setErr('Enter a reason; it is kept with the change.')
+      document.getElementById('sch-ben-reason')?.focus()
       return
     }
     setErr('')
@@ -899,6 +1130,13 @@ export function CentralBenefits() {
     })
     setSchReason('')
   }
+
+  const benefitReviewSummary = [
+    ceilingChanged ? `${prevCeilingFormatted} → ${nextCeilingFormatted}` : null,
+    frequencyChanged ? `${prevFrequency} → ${frequency}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="space-y-6">
@@ -951,7 +1189,7 @@ export function CentralBenefits() {
                       {data.benefits.map((b) => (
                         <TableRow key={b.id}>
                           <TableCell className="font-medium">{b.name}</TableCell>
-                          <TableCell className="text-right font-mono tabular-nums">
+                          <TableCell className="text-right font-semibold tabular-nums">
                             {b.ceiling}
                           </TableCell>
                           <TableCell>{b.frequency}</TableCell>
@@ -977,9 +1215,11 @@ export function CentralBenefits() {
                     value={selectedBenefit}
                     onValueChange={(val) => {
                       setSelectedBenefit(val)
+                      setErr('')
                       const found = data.benefits.find((b) => b.name === val)
                       if (found) {
-                        setCeiling(found.ceiling)
+                        const n = parsePesos(found.ceiling)
+                        setCeilingNum(n !== null ? String(n) : '')
                         setFrequency(found.frequency)
                       }
                     }}
@@ -997,17 +1237,45 @@ export function CentralBenefits() {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="ben-ceil">Ceiling</Label>
-                  <Input
-                    id="ben-ceil"
-                    className="font-mono tabular-nums"
-                    value={ceiling}
-                    onChange={(e) => setCeiling(e.target.value)}
-                  />
+                  <Label htmlFor="ben-ceil">Ceiling (pesos)</Label>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground"
+                    >
+                      ₱
+                    </span>
+                    <Input
+                      id="ben-ceil"
+                      type="number"
+                      min={BENEFIT_CEILING_MIN}
+                      max={BENEFIT_CEILING_MAX}
+                      step={100}
+                      inputMode="decimal"
+                      className="pl-7 tabular-nums"
+                      value={ceilingNum}
+                      aria-invalid={Boolean(ceilingError)}
+                      aria-describedby="ben-ceil-hint"
+                      onChange={(e) => {
+                        setCeilingNum(e.target.value)
+                        if (err) setErr('')
+                      }}
+                    />
+                  </div>
+                  <p id="ben-ceil-hint" className="text-xs text-muted-foreground">
+                    Allowed range: {formatPesos(BENEFIT_CEILING_MIN)} to{' '}
+                    {formatPesos(BENEFIT_CEILING_MAX)}
+                  </p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="ben-freq">How often</Label>
-                  <Select value={frequency} onValueChange={setFrequency}>
+                  <Select
+                    value={frequency}
+                    onValueChange={(v) => {
+                      setFrequency(v)
+                      if (err) setErr('')
+                    }}
+                  >
                     <SelectTrigger id="ben-freq" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -1031,12 +1299,26 @@ export function CentralBenefits() {
                     placeholder="Needed. It is kept with the change."
                     id="ben-reason"
                     value={benReason}
-                    onChange={(e) => setBenReason(e.target.value)}
+                    onChange={(e) => {
+                      setBenReason(e.target.value)
+                      if (err) setErr('')
+                    }}
                   />
                 </div>
-                <Button type="button" className="w-full" onClick={handleSaveBenefit}>
-                  Save the change
-                </Button>
+                <ConfirmAction
+                  open={confirmBenefitOpen}
+                  onOpenChange={(next) =>
+                    setConfirmBenefitOpen(next ? checkBenefitSave() : false)
+                  }
+                  title={`Save changes to ${selectedBenefit}?`}
+                  description={`${benefitReviewSummary} · affects ${affectedScholarsCount} scholars nationwide. Reason: “${benReason.trim()}”. This takes effect immediately.`}
+                  confirmLabel="Save the change"
+                  onConfirm={handleConfirmBenefitSave}
+                >
+                  <Button type="button" className="w-full">
+                    Review &amp; save change
+                  </Button>
+                </ConfirmAction>
               </CardContent>
             </Card>
           </div>
@@ -1060,7 +1342,7 @@ export function CentralBenefits() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Change a rule</CardTitle>
+                <CardTitle>Add a rule</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
@@ -1419,6 +1701,43 @@ export function CentralProposals() {
   )
 }
 
+function validateSchoolThreshold(
+  raw: string,
+  school: {
+    short: string
+    gradingLowest: string
+    gradingHighest: string
+    higherIsBetter: boolean
+    passingGrade: string
+  },
+): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return `Enter a numeric grade for ${school.short} (up to 2 decimal places).`
+  }
+  const value = Number(trimmed)
+  const low = Number(school.gradingLowest)
+  const high = Number(school.gradingHighest)
+  const minVal = Math.min(low, high)
+  const maxVal = Math.max(low, high)
+  if (Number.isFinite(minVal) && Number.isFinite(maxVal)) {
+    if (value < minVal || value > maxVal) {
+      return `Must be between ${school.gradingLowest} and ${school.gradingHighest} on ${school.short}'s grading scale.`
+    }
+  }
+  const passing = Number(school.passingGrade)
+  if (Number.isFinite(passing)) {
+    if (school.higherIsBetter && value < passing) {
+      return `Higher is better at ${school.short}: threshold must be at least passing (${school.passingGrade}).`
+    }
+    if (!school.higherIsBetter && value > passing) {
+      return `Lower is better at ${school.short}: threshold must be ${school.passingGrade} or lower.`
+    }
+  }
+  return ''
+}
+
 export function CentralThresholds() {
   const { data, saveThresholds } = useStore()
   const [regionFilter, setRegionFilter] = useState('DOST-VII')
@@ -1429,8 +1748,66 @@ export function CentralThresholds() {
     })
     return map
   })
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
+  const [saveErr, setSaveErr] = useState('')
 
   const schools = data.schools.filter((s) => s.region === regionFilter)
+  const otherRegionSchools = data.schools.filter((s) => s.region !== regionFilter)
+
+  const changedInRegion = schools.filter(
+    (s) => (drafts[s.id] ?? '').trim() !== (s.threshold || '').trim(),
+  )
+  const changedOtherRegions = otherRegionSchools.filter(
+    (s) => (drafts[s.id] ?? '').trim() !== (s.threshold || '').trim(),
+  )
+
+  const errorsBySchool: Record<string, string> = {}
+  for (const s of schools) {
+    errorsBySchool[s.id] = validateSchoolThreshold(drafts[s.id] ?? '', s)
+  }
+
+  const checkRegionSave = () => {
+    const firstBad = schools.find((s) => Boolean(errorsBySchool[s.id]))
+    if (firstBad) {
+      setTouched((prev) => ({
+        ...prev,
+        ...Object.fromEntries(schools.map((s) => [s.id, true])),
+      }))
+      setSaveErr(errorsBySchool[firstBad.id])
+      document.getElementById(`threshold-${firstBad.id}`)?.focus()
+      return false
+    }
+    if (changedInRegion.length === 0) {
+      setSaveErr(`No changes to save for ${regionFilter}.`)
+      return false
+    }
+    setSaveErr('')
+    return true
+  }
+
+  const discardRegionChanges = () => {
+    setDrafts((prev) => {
+      const next = { ...prev }
+      for (const s of schools) {
+        next[s.id] = s.threshold || ''
+      }
+      return next
+    })
+    setTouched((prev) => {
+      const next = { ...prev }
+      for (const s of schools) delete next[s.id]
+      return next
+    })
+    setSaveErr('')
+  }
+
+  const changeSummaryText = changedInRegion
+    .map(
+      (s) =>
+        `${s.short}: ${s.threshold || 'Not set'} → ${(drafts[s.id] ?? '').trim() || 'Not set'}`,
+    )
+    .join('; ')
 
   return (
     <div className="space-y-6">
@@ -1444,7 +1821,13 @@ export function CentralThresholds() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{regionFilter}'s schools</CardTitle>
-            <Select value={regionFilter} onValueChange={setRegionFilter}>
+            <Select
+              value={regionFilter}
+              onValueChange={(next) => {
+                setRegionFilter(next)
+                setSaveErr('')
+              }}
+            >
               <SelectTrigger className="w-40" aria-label="Show schools in region">
                 <SelectValue />
               </SelectTrigger>
@@ -1463,6 +1846,38 @@ export function CentralThresholds() {
             </p>
           ) : (
             <>
+              {(changedInRegion.length > 0 || changedOtherRegions.length > 0) && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-medium">
+                      {changedInRegion.length > 0
+                        ? `${changedInRegion.length} unsaved ${changedInRegion.length === 1 ? 'change' : 'changes'} in ${regionFilter}`
+                        : `No unsaved changes in ${regionFilter}`}
+                    </p>
+                    {changedOtherRegions.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {changedOtherRegions.length} unsaved{' '}
+                        {changedOtherRegions.length === 1 ? 'change' : 'changes'} in
+                        another region (saving here only updates {regionFilter}).
+                      </p>
+                    )}
+                  </div>
+                  {changedInRegion.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={discardRegionChanges}
+                    >
+                      Discard {regionFilter} changes
+                    </Button>
+                  )}
+                </div>
+              )}
+
               <div className="card-flush overflow-x-auto">
                 <Table>
                   <TableHeader>
@@ -1474,38 +1889,95 @@ export function CentralThresholds() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {schools.map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-medium">{s.short}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {s.gradingLowest} to {s.gradingHighest},{' '}
-                          {s.higherIsBetter ? 'higher is better' : 'lower is better'}
-                        </TableCell>
-                        <TableCell className="font-mono tabular-nums">
-                          {s.passingGrade}
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            placeholder="Not set"
-                            aria-label={`${s.short} threshold`}
-                            className="h-8 w-28 font-mono tabular-nums"
-                            value={drafts[s.id] ?? ''}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [s.id]: e.target.value,
-                              }))
-                            }
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {schools.map((s) => {
+                      const errMsg = touched[s.id] ? errorsBySchool[s.id] : ''
+                      const isChanged =
+                        (drafts[s.id] ?? '').trim() !== (s.threshold || '').trim()
+                      return (
+                        <TableRow key={s.id}>
+                          <TableCell className="font-medium">
+                            {s.short}
+                            {isChanged && (
+                              <span className="ml-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                                edited
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {s.gradingLowest} to {s.gradingHighest},{' '}
+                            {s.higherIsBetter ? 'higher is better' : 'lower is better'}
+                          </TableCell>
+                          <TableCell className="font-mono tabular-nums">
+                            {s.passingGrade}
+                          </TableCell>
+                          <TableCell>
+                            <div className="space-y-1">
+                              <Input
+                                id={`threshold-${s.id}`}
+                                inputMode="decimal"
+                                placeholder="Not set"
+                                aria-label={`${s.short} threshold`}
+                                aria-invalid={Boolean(errMsg)}
+                                aria-describedby={
+                                  errMsg ? `threshold-err-${s.id}` : undefined
+                                }
+                                className="h-8 w-28 font-mono tabular-nums"
+                                value={drafts[s.id] ?? ''}
+                                onChange={(e) => {
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [s.id]: e.target.value,
+                                  }))
+                                  if (saveErr) setSaveErr('')
+                                }}
+                                onBlur={() =>
+                                  setTouched((prev) => ({ ...prev, [s.id]: true }))
+                                }
+                              />
+                              {errMsg && (
+                                <p
+                                  id={`threshold-err-${s.id}`}
+                                  role="alert"
+                                  className="max-w-xs text-xs text-destructive"
+                                >
+                                  {errMsg}
+                                </p>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
-              <Button type="button" onClick={() => saveThresholds(drafts)}>
-                Save the thresholds
-              </Button>
+
+              {saveErr && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {saveErr}
+                </p>
+              )}
+
+              <ConfirmAction
+                open={confirmSaveOpen}
+                onOpenChange={(next) =>
+                  setConfirmSaveOpen(next ? checkRegionSave() : false)
+                }
+                title={`Save ${changedInRegion.length} ${changedInRegion.length === 1 ? 'threshold' : 'thresholds'} for ${regionFilter}?`}
+                description={`${changeSummaryText}. Only ${regionFilter} schools are updated; scholars see immediately whether their term average meets the threshold.`}
+                confirmLabel={`Save ${regionFilter} thresholds`}
+                onConfirm={() => {
+                  const regionOnly: Record<string, string> = {}
+                  for (const s of changedInRegion) {
+                    regionOnly[s.id] = (drafts[s.id] ?? '').trim()
+                  }
+                  saveThresholds(regionOnly)
+                }}
+              >
+                <Button type="button" disabled={changedInRegion.length === 0}>
+                  Review &amp; save {regionFilter} thresholds
+                </Button>
+              </ConfirmAction>
             </>
           )}
         </CardContent>
