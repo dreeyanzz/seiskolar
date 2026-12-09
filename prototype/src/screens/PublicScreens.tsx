@@ -1307,7 +1307,9 @@ const HOME_LIMITS = [
 // emblem, a two-line statement and a line of small spaced capitals, centred, with one
 // soft, slanted band of light crossing them from left to right. Plays once per page load
 // on the homepage (#/ or #/home); coming back from sign-in does not replay it.
-let homeIntroPending = /^#?\/?(home)?(\?|$)/.test(window.location.hash)
+let homeIntroPending =
+  /^#?\/?(home)?(\?|$)/.test(window.location.hash) &&
+  !new URLSearchParams(window.location.search).has('viewport-frame')
 
 function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
   return (
