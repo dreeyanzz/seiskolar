@@ -2,9 +2,12 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { ViewportHost } from './components/ViewportSwitcher.tsx'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <ViewportHost>
+      <App />
+    </ViewportHost>
   </React.StrictMode>,
 )
