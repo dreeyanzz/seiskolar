@@ -362,6 +362,7 @@ export function SignInScreen() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [demoOpen, setDemoOpen] = useState(false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -528,47 +529,81 @@ export function SignInScreen() {
           </form>
         </div>
 
-        <div className="border-t border-border/80 bg-[#f4f8fd] px-6 py-4 sm:px-7 dark:bg-[#0c1d33]/75">
-          <div className="mb-2.5 flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Prototype accounts
-            </h2>
+        <div className="border-t border-border/80 bg-[#f4f8fd] px-6 py-3 sm:px-7 dark:bg-[#0c1d33]/75">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Issued by your DOST Regional Office
+            </p>
             <button
               type="button"
-              className="text-xs font-medium text-[#0958a6] underline-offset-4 hover:underline dark:text-[#9bd0ff]"
-              onClick={() => {
-                setEmail('bea.santiago@example.test')
-                setPassword('wrong')
-                setErrorMsg('Wrong email or password.')
-              }}
+              aria-expanded={demoOpen}
+              aria-controls="signin-demo-accounts"
+              onClick={() => setDemoOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              Preview error
+              <span>Demo accounts</span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 transition-transform duration-200',
+                  demoOpen && 'rotate-180',
+                )}
+                aria-hidden="true"
+              />
             </button>
           </div>
-          <ul className="grid grid-cols-2 gap-2">
-            {quickAccounts.map((a) => (
-              <li key={a.label}>
-                <button
-                  type="button"
-                  onClick={a.signIn}
-                  className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
-                >
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-xs font-semibold text-foreground">
-                      {a.role}
-                    </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {a.label}
-                    </span>
-                  </span>
-                  <ArrowUpRight
-                    className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
-                    aria-hidden="true"
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <AnimatePresence initial={false}>
+            {demoOpen && (
+              <motion.div
+                id="signin-demo-accounts"
+                key="signin-demo-accounts"
+                variants={disclosureVariants}
+                initial="collapsed"
+                animate="expanded"
+                exit="collapsed"
+                className="overflow-hidden"
+              >
+                <div className="pt-3">
+                  <div className="mb-2 flex items-center justify-end">
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-[#0958a6] underline-offset-4 hover:underline dark:text-[#9bd0ff]"
+                      onClick={() => {
+                        setEmail('bea.santiago@example.test')
+                        setPassword('wrong')
+                        setErrorMsg('Wrong email or password.')
+                      }}
+                    >
+                      Preview error
+                    </button>
+                  </div>
+                  <ul className="grid grid-cols-2 gap-2">
+                    {quickAccounts.map((a) => (
+                      <li key={a.label}>
+                        <button
+                          type="button"
+                          onClick={a.signIn}
+                          className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
+                        >
+                          <span className="min-w-0 leading-tight">
+                            <span className="block truncate text-xs font-semibold text-foreground">
+                              {a.role}
+                            </span>
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              {a.label}
+                            </span>
+                          </span>
+                          <ArrowUpRight
+                            className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </section>
     </PublicFrame>
