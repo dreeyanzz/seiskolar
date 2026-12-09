@@ -652,7 +652,7 @@ export function NoAccessScreen() {
   const { session, signOut } = useStore()
 
   return (
-    <PublicFrame>
+    <PublicFrame fitViewport>
       <PublicCard
         title="Your account isn't ready yet"
         lead={
