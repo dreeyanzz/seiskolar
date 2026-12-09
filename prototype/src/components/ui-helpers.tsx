@@ -343,64 +343,49 @@ export function StatCard({
 }) {
   return (
     <Card className="py-0 transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-16px_rgb(0_0_0/0.18)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-      <CardContent className="relative flex h-full flex-col gap-1 p-5 sm:p-6">
-        <div
-          className={cn('flex items-start justify-between gap-3', IconComp && 'pr-14')}
-        >
-          <p className="font-heading text-[0.9375rem] font-light text-muted-foreground">
-            {label}
-          </p>
-          {!IconComp && chip}
-        </div>
-        {IconComp && (
-          <span
-            aria-hidden="true"
-            className="absolute top-5 right-5 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground sm:top-6 sm:right-6"
-          >
-            <IconComp className="size-5" />
-          </span>
-        )}
-        {/* A number or a short date takes the large size; a figure in words ("Documents
-            outstanding") takes a smaller one, so it stays on one or two lines in a
-            quarter-width card. mt-1 keeps the label and figure one group. With an icon,
-            the figure keeps clear of it as the label does (pr-14): under a one-line label
-            the figure sits level with the icon square, and a figure in words ran under it. */}
-        <p
-          className={cn(
-            'mt-1 font-display leading-tight font-extrabold tracking-[-0.03em] tabular-nums',
-            typeof value === 'string' && value.length > 12 ? 'text-xl' : 'text-[1.75rem]',
-            IconComp && 'pr-14',
+      <CardContent className="flex h-full flex-col gap-1 p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-heading text-[0.9375rem] font-light text-muted-foreground">
+                {label}
+              </p>
+              {!IconComp && chip}
+            </div>
+            {/* A number or a short date takes the large size; a figure in words
+                ("Documents outstanding") takes a smaller one, so it stays on one or two
+                lines in a quarter-width card. Keeping the icon in the flex row beside
+                label + value prevents long figures from overlapping the icon square. */}
+            <p
+              className={cn(
+                'mt-1 font-display leading-tight font-extrabold tracking-[-0.03em] break-words tabular-nums',
+                typeof value === 'string' && value.length > 12
+                  ? 'text-xl'
+                  : 'text-[1.75rem]',
+              )}
+            >
+              <CountUp value={value} />
+            </p>
+          </div>
+          {IconComp && (
+            <span
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"
+            >
+              <IconComp className="size-5" />
+            </span>
           )}
-        >
-          <CountUp value={value} />
-        </p>
+        </div>
         {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
       </CardContent>
     </Card>
   )
 }
 
-// The SEIskolar mark's S, drawn as a line: the large graphic that bleeds off the corner of a
-// feature card, as Spark's asterisk does. Decoration only.
-function SparkMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 40 40" aria-hidden="true" className={className}>
-      <path
-        d="M26.5 13.2c-1.5-1.8-3.8-2.8-6.5-2.8-4 0-6.7 2.1-6.7 5.1 0 6.6 13.6 3.9 13.6 10 0 3-2.9 5.1-6.9 5.1-3 0-5.5-1.1-7.2-3.1"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
-
 // The feature card that leads a dashboard, in the place of Vision UI's welcome card: the
 // one card filled with the brand blue, the same in every portal, with a small tag, a date
 // line, a headline in the homepage's Raleway Bold, a line of detail and an optional link,
-// all in white (about 7:1 on the light theme's blue, 5.7:1 on the dark theme's). The
-// SEIskolar S bleeds off its lower right corner, faint.
+// all in white (about 7:1 on the light theme's blue, 5.7:1 on the dark theme's).
 export function FeatureCard({
   tag,
   tagIcon: TagIcon,
@@ -421,11 +406,10 @@ export function FeatureCard({
   return (
     <section
       className={cn(
-        'relative isolate flex flex-col gap-3 overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-[0_8px_24px_rgb(0_0_0/0.08)] sm:p-7',
+        'flex flex-col gap-3 rounded-2xl bg-primary p-6 text-white shadow-[0_8px_24px_rgb(0_0_0/0.08)] sm:p-7',
         className,
       )}
     >
-      <SparkMark className="pointer-events-none absolute -right-9 -bottom-11 -z-10 size-36 text-white/15" />
       {tag && (
         <p className="inline-flex w-fit items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
           {TagIcon && <TagIcon className="size-3.5" aria-hidden="true" />}
@@ -436,14 +420,12 @@ export function FeatureCard({
       <h2 className="max-w-[26ch] font-heading text-xl leading-snug font-bold tracking-[-0.015em]">
         {title}
       </h2>
-      {children && (
-        <div className="max-w-[40ch] pr-16 text-sm text-white/85">{children}</div>
-      )}
+      {children && <div className="max-w-[40ch] text-sm text-white/85">{children}</div>}
       {action && (
         <button
           type="button"
           onClick={action.onClick}
-          className="group/action mt-auto inline-flex w-fit max-w-[calc(100%-5.5rem)] items-center gap-1.5 pt-2 text-left text-sm font-semibold text-white underline-offset-4 hover:underline touch:min-h-11"
+          className="group/action mt-auto inline-flex w-fit items-center gap-1.5 pt-2 text-left text-sm font-semibold text-white underline-offset-4 hover:underline touch:min-h-11"
         >
           {action.label}
           <ArrowRight

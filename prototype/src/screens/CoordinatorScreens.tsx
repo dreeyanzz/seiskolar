@@ -584,11 +584,11 @@ export function CoordinatorRemittances() {
     <div className="space-y-1.5">
       <Label htmlFor="remit-search">Find a scholar on this list</Label>
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id="remit-search"
           type="search"
-          className="pl-8"
+          className="pl-9"
           placeholder="Name or scholar number"
           value={listQuery}
           aria-describedby="remit-search-count"

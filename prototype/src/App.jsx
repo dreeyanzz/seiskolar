@@ -261,8 +261,12 @@ function RouterView() {
       )
     } else {
       const ScreenComp = entry.comp
+      const activeNav =
+        screenId === 'scholar-requirement' && route.params.req !== 'reg'
+          ? 'scholar-requirement'
+          : entry.nav
       content = (
-        <AppShell activeNav={entry.nav}>
+        <AppShell activeNav={activeNav}>
           <Suspense fallback={<ScreenLoading />}>
             <ScreenComp key={routeKey} />
           </Suspense>
