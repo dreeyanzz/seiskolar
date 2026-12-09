@@ -227,42 +227,47 @@ export function CoordinatorScholars() {
   const schoolScholars = data.scholars.filter((s: any) => s.schoolId === schoolId)
   const schoolFilings = data.filings.filter((f: any) => f.schoolId === schoolId)
 
-  const rows = schoolScholars
-    .map((scholar: any) => {
-      const regFiling = schoolFilings.find(
-        (f: any) => f.scholarId === scholar.id && f.requirementKey === 'reg',
-      )
-      const gradesFiling = schoolFilings.find(
-        (f: any) => f.scholarId === scholar.id && f.requirementKey === 'grades',
-      )
-      const hasReturned =
-        regFiling?.state === 'returned' || gradesFiling?.state === 'returned'
-      return {
-        ...scholar,
-        regState: regFiling?.state || (scholar.cleared ? 'verified' : 'not_started'),
-        gradesState:
-          gradesFiling?.state || (scholar.cleared ? 'verified' : 'not_started'),
-        hasReturned,
-      }
-    })
-    .filter((s: any) => {
-      if (filter === 'cleared' && !s.cleared) return false
-      if (filter === 'outstanding' && s.cleared) return false
-      if (filter === 'returned' && !s.hasReturned) return false
-      if (filter === 'not_signed_in' && s.signedIn) return false
-      const q = search.trim().toLowerCase()
-      if (
-        q &&
-        !s.name.toLowerCase().includes(q) &&
-        !s.scholarNumber.toLowerCase().includes(q) &&
-        !(s.programme || '').toLowerCase().includes(q)
-      ) {
-        return false
-      }
-      return true
-    })
+  const evaluatedScholars = schoolScholars.map((scholar: any) => {
+    const regFiling = schoolFilings.find(
+      (f: any) => f.scholarId === scholar.id && f.requirementKey === 'reg',
+    )
+    const gradesFiling = schoolFilings.find(
+      (f: any) => f.scholarId === scholar.id && f.requirementKey === 'grades',
+    )
+    const regState = regFiling?.state || (scholar.cleared ? 'verified' : 'not_started')
+    const gradesState =
+      gradesFiling?.state || (scholar.cleared ? 'verified' : 'not_started')
+    // Cleared means every mandatory document for the term is verified (AGENTS.md /
+    // SRS), so derive it from the actual filing states instead of a stale boolean.
+    const isCleared = regState === 'verified' && gradesState === 'verified'
+    const hasReturned = regState === 'returned' || gradesState === 'returned'
+    return {
+      ...scholar,
+      regState,
+      gradesState,
+      cleared: isCleared,
+      hasReturned,
+    }
+  })
 
-  const clearedCount = schoolScholars.filter((s: any) => s.cleared).length
+  const rows = evaluatedScholars.filter((s: any) => {
+    if (filter === 'cleared' && !s.cleared) return false
+    if (filter === 'outstanding' && s.cleared) return false
+    if (filter === 'returned' && !s.hasReturned) return false
+    if (filter === 'not_signed_in' && s.signedIn) return false
+    const q = search.trim().toLowerCase()
+    if (
+      q &&
+      !s.name.toLowerCase().includes(q) &&
+      !s.scholarNumber.toLowerCase().includes(q) &&
+      !(s.programme || '').toLowerCase().includes(q)
+    ) {
+      return false
+    }
+    return true
+  })
+
+  const clearedCount = evaluatedScholars.filter((s: any) => s.cleared).length
 
   return (
     <div className="space-y-6">
@@ -273,7 +278,16 @@ export function CoordinatorScholars() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Listed scholars" value={schoolScholars.length} icon={Users} />
+        <StatCard
+          label="Listed profiles"
+          value={schoolScholars.length}
+          hint={
+            school?.scholarsCount && school.scholarsCount > schoolScholars.length
+              ? `Sample of ${school.scholarsCount} enrolled at ${school.short}`
+              : `Enrolled at ${school?.short || 'this school'}`
+          }
+          icon={Users}
+        />
         <StatCard
           label="Cleared this term"
           value={clearedCount}

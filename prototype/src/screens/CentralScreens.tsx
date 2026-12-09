@@ -76,14 +76,40 @@ export function CentralHome() {
   const pendingProposals = data.proposals.filter((p: any) => p.status === 'pending')
   const disputedRemittances = data.remittances.filter((r: any) => r.status === 'disputed')
 
-  const totalScholars = data.schools.reduce(
-    (sum: number, s: any) => sum + (s.scholarsCount || 0),
-    0,
-  )
-  const totalCleared = data.schools.reduce(
-    (sum: number, s: any) => sum + (s.clearedCount || 0),
-    0,
-  )
+  // Derive each region's scholar count from one consistent source: school totals when
+  // school rows exist for that region, falling back to the largest non-draft batch
+  // submitted by that region so DOST-VI / DOST-X never display 0 beside active batches.
+  const regionStats = data.regions.map((r: any) => {
+    const regCode = `DOST-${r.code}`
+    const regSchools = data.schools.filter((s: any) => s.region === regCode)
+    const schoolScholars = regSchools.reduce(
+      (sum: number, s: any) => sum + (s.scholarsCount || 0),
+      0,
+    )
+    const schoolCleared = regSchools.reduce(
+      (sum: number, s: any) => sum + (s.clearedCount || 0),
+      0,
+    )
+    const maxBatchScholars = nonDraftBatches
+      .filter((b: any) => b.region === regCode)
+      .reduce((max: number, b: any) => Math.max(max, b.totalCount || 0), 0)
+    const regScholars =
+      regSchools.length > 0
+        ? Math.max(schoolScholars, maxBatchScholars)
+        : maxBatchScholars
+    const regCleared =
+      regSchools.length > 0 ? Math.max(schoolCleared, maxBatchScholars) : maxBatchScholars
+    return {
+      region: r,
+      regCode,
+      schoolsCount: regSchools.length,
+      regScholars,
+      regCleared,
+    }
+  })
+
+  const totalScholars = regionStats.reduce((sum, r) => sum + r.regScholars, 0)
+  const totalCleared = regionStats.reduce((sum, r) => sum + r.regCleared, 0)
   const totalWaitingPesos = batchesWaiting.reduce(
     (sum: number, b: any) => sum + computeBatchTotals(b).totalAmount,
     0,
@@ -263,18 +289,8 @@ export function CentralHome() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.regions.map((r: any) => {
-                  const regCode = `DOST-${r.code}`
-                  const regSchools = data.schools.filter((s: any) => s.region === regCode)
-                  const regScholars = regSchools.reduce(
-                    (sum: number, s: any) => sum + (s.scholarsCount || 0),
-                    0,
-                  )
-                  const regCleared = regSchools.reduce(
-                    (sum: number, s: any) => sum + (s.clearedCount || 0),
-                    0,
-                  )
-                  return (
+                {regionStats.map(
+                  ({ region: r, regCode, schoolsCount, regScholars, regCleared }) => (
                     <TableRow key={r.code}>
                       <TableCell className="font-mono font-medium">{regCode}</TableCell>
                       <TableCell>
@@ -282,7 +298,7 @@ export function CentralHome() {
                         <p className="text-xs text-muted-foreground">{r.office}</p>
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">
-                        {regSchools.length}
+                        {schoolsCount > 0 ? schoolsCount : '—'}
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">
                         {regScholars}
@@ -297,8 +313,8 @@ export function CentralHome() {
                         />
                       </TableCell>
                     </TableRow>
-                  )
-                })}
+                  ),
+                )}
               </TableBody>
             </Table>
           </div>

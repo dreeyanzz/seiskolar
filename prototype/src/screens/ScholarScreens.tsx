@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { cn } from 'cn'
 import { useStore } from '../context/StoreContext.jsx'
+import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
   Breadcrumbs,
@@ -36,6 +37,7 @@ import {
 } from '../components/ui-helpers.tsx'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import {
   Card,
   CardContent,
@@ -75,15 +77,25 @@ function PassesBadge({ passes }: { passes: boolean | null }) {
   )
 }
 
+function isDeadlineUrgent(daysLeftText?: string): boolean {
+  if (!daysLeftText) return false
+  const lower = daysLeftText.toLowerCase()
+  if (lower.includes('past') || lower.includes('overdue') || lower.includes('today')) {
+    return true
+  }
+  const match = lower.match(/(\d+)\s*day/)
+  return match ? Number(match[1]) <= 3 : false
+}
+
 export function ScholarDashboard() {
   const { data, navigate, activeRole, session } = useStore()
-  const release = scholarRelease(data)
   const myScholar =
     data.scholars.find(
       (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
     ) || data.scholars.find((s: any) => s.id === 's-bea')
   const myScholarId = myScholar?.id || 's-bea'
   const mySchoolId = myScholar?.schoolId || 'citu'
+  const release = scholarRelease(data, myScholarId)
 
   const schoolTerms = data.terms.filter(
     (t: any) =>
@@ -119,13 +131,21 @@ export function ScholarDashboard() {
   const verifiedCount = mandatoryItems.filter((f) => f.state === 'verified').length
   const returnedFiling = enabledItems.find((f) => f.state === 'returned')
   const allCleared = mandatoryItems.length > 0 && verifiedCount === mandatoryItems.length
-  const returnedMandatory = mandatoryItems.filter((f) => f.state === 'returned').length
   const returnedName = returnedFiling
     ? data.requirementNames[returnedFiling.requirementKey]?.schoolName
     : ''
   const fixReturned = returnedFiling
-    ? () => navigate('scholar-requirement', { req: returnedFiling.requirementKey })
+    ? () =>
+        navigate('scholar-requirement', {
+          req: returnedFiling.requirementKey,
+          term: term?.name,
+        })
     : undefined
+  const progressPct =
+    mandatoryItems.length > 0
+      ? Math.round((verifiedCount / mandatoryItems.length) * 100)
+      : 0
+  const deadlineUrgent = !allCleared && isDeadlineUrgent(term?.daysLeftText)
 
   // The title names the term, the period the screen is about; the greeting by the time of
   // day and the person's first name is the quiet line above it. The greeting was the title
@@ -174,17 +194,9 @@ export function ScholarDashboard() {
         title={term?.name || '1st Semester, AY 2026–2027'}
         description={`${myScholar?.scholarshipType || 'RA 7687'} · Award batch ${myScholar?.awardYear || '2024'} · ${myScholar?.programme || 'BS Computer Science'}, ${myScholar?.yearLevel || '3rd year'}`}
         actions={
-          <>
-            <Button variant="outline" onClick={() => navigate('scholar-status')}>
-              Open Status
-            </Button>
-            {fixReturned && (
-              <Button onClick={fixReturned} className="gap-1.5">
-                Fix your {returnedName}
-                <ArrowRight className="size-4" />
-              </Button>
-            )}
-          </>
+          <Button variant="outline" onClick={() => navigate('scholar-status')}>
+            Open Status
+          </Button>
         }
       />
 
@@ -197,19 +209,39 @@ export function ScholarDashboard() {
         />
       )}
 
-      {/* The reel's first row: a wide card beside a narrower one. Here the wide one is the
-          term's filings and the narrow one the dark feature card. On phones the feature
-          card comes first, since it says where things stand. */}
+      {/* Primary row: the checklist beside the actionable feature card. When a document
+          came back, the feature card wears amber, previews the returned copy, and acts
+          as the single primary call to action. */}
       <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         {feature && (
           <FeatureCard
             className="lg:col-start-3 lg:row-start-1"
+            tone={allCleared ? 'success' : returnedFiling ? 'warning' : 'primary'}
             tag={feature.tag}
             tagIcon={allCleared ? CircleCheck : returnedFiling ? RotateCcw : Clock3}
             meta={`Deadline ${term.deadline}`}
             title={feature.title}
+            action={
+              fixReturned
+                ? { label: `Fix and refile ${returnedName}`, onClick: fixReturned }
+                : undefined
+            }
+            media={
+              returnedFiling ? (
+                <div className="hidden w-20 overflow-hidden rounded-lg border border-white/25 bg-white shadow-sm sm:block">
+                  <GradesDocument
+                    kind={returnedFiling.docKind || 'grades-cut'}
+                    lines={returnedFiling.gradeLines || []}
+                  />
+                </div>
+              ) : undefined
+            }
           >
-            {feature.body}
+            {returnedFiling?.returnRemarks ? (
+              <p className="line-clamp-3">“{returnedFiling.returnRemarks}”</p>
+            ) : (
+              feature.body
+            )}
           </FeatureCard>
         )}
         <Card
@@ -224,132 +256,179 @@ export function ScholarDashboard() {
               Select a requirement to upload a file or read why it came back
             </CardDescription>
           </CardHeader>
-          {/* Each requirement is a tile with its icon in a quiet circle. The circle was in
-              the portal's dark colour with the accent; the unslop pass keeps the accent for
-              the sidebar and the feature card, so it is neutral here. */}
           <CardContent className="space-y-3">
-            {enabledItems.map((filing) => {
-              const names = filing.requirementKey === 'reg' ? regReq : gradesReq
-              const isMandatory =
-                term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
-              const extra =
-                filing.state === 'returned' && filing.returnReason
-                  ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
-                  : filing.state === 'submitted'
-                    ? `Filed ${filing.filedDate}`
-                    : filing.state === 'under_review'
-                      ? `Under review by ${filing.claimedBy}`
-                      : null
-              return (
-                <button
-                  key={filing.id}
-                  type="button"
-                  onClick={() =>
-                    navigate('scholar-requirement', {
-                      req: filing.requirementKey,
-                    })
-                  }
-                  className="flex w-full items-center gap-4 rounded-lg bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border sm:flex"
+            {enabledItems.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No filings recorded for this term yet.
+              </p>
+            ) : (
+              enabledItems.map((filing) => {
+                const names = filing.requirementKey === 'reg' ? regReq : gradesReq
+                const isMandatory =
+                  term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
+                const extra =
+                  filing.state === 'returned' && filing.returnReason
+                    ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
+                    : filing.state === 'submitted'
+                      ? `Filed ${filing.filedDate}`
+                      : filing.state === 'under_review'
+                        ? `Under review by ${filing.claimedBy}`
+                        : null
+                return (
+                  <button
+                    key={filing.id}
+                    type="button"
+                    onClick={() =>
+                      navigate('scholar-requirement', {
+                        req: filing.requirementKey,
+                        term: term?.name,
+                      })
+                    }
+                    className="flex w-full items-center gap-4 rounded-lg bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted"
                   >
-                    <FileText className="size-[1.125rem]" />
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm font-semibold text-foreground">
-                      {names.schoolName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      DOST calls it the {names.dostName} ·{' '}
-                      {isMandatory ? 'Mandatory' : 'Optional'}
-                      {extra ? ` · ${extra}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <StatusBadge status={filing.state} />
-                    <ChevronRight className="size-4 text-muted-foreground" />
-                  </div>
-                </button>
-              )
-            })}
+                    <span
+                      aria-hidden="true"
+                      className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border sm:flex"
+                    >
+                      <FileText className="size-[1.125rem]" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-sm font-semibold text-foreground">
+                        {names.schoolName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        DOST calls it the {names.dostName} ·{' '}
+                        {isMandatory ? 'Mandatory' : 'Optional'}
+                        {extra ? ` · ${extra}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <StatusBadge status={filing.state} />
+                      <ChevronRight className="size-4 text-muted-foreground" />
+                    </div>
+                  </button>
+                )
+              })
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* The reel's row of four statistic cards, which come in one after another and count
-          up. Each figure is counted from the same filings, term and release the rest of the
-          screen shows, so they never disagree; none is new information. Each is a label, a
-          figure and a line saying what it compares to; the icons and the tally of dots
-          went in the unslop pass. */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
-        <StatCard
-          label="Mandatory documents verified"
-          icon={FileCheck2}
-          value={verifiedCount}
-          hint={
-            allCleared
-              ? `All ${mandatoryItems.length} verified · cleared for this term`
-              : `of ${mandatoryItems.length} required · not cleared yet`
-          }
-        />
-        <StatCard
-          label="Returned for correction"
-          icon={RotateCcw}
-          value={returnedMandatory}
-          hint={
-            returnedFiling
-              ? `Your ${returnedName}: fix it and file it again`
-              : 'Nothing has come back'
-          }
-        />
-        <StatCard
-          label="Filing deadline"
-          icon={CalendarClock}
-          value={deadlineDay || 'Not set'}
-          hint={
-            term?.deadline
-              ? term.daysLeftText || term.deadline
-              : 'The Regional Office has not set one yet'
-          }
-        />
-        {/* Where the stipend is: the same step the Status screen marks as current
-            (scholarRelease), so home and Status never disagree. No step predicts a date. */}
-        <StatCard
-          label={
-            // The title already names the term, so the label names it only when the
-            // stipend in question is for a different one.
-            !release.batchCurrent?.term || release.batchCurrent.term === term?.name
-              ? 'Your stipend'
-              : `Your stipend, ${release.batchCurrent.term}`
-          }
-          value={release.statusLabel}
-          icon={Banknote}
-          hint={release.current.when}
-        />
-      </div>
+      {/* One compact progress line replaces four repetitive stat cards: document
+          clearance progress, deadline urgency, and stipend state in one calm strip. */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:items-center">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-medium">Term clearance</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {verifiedCount} of {mandatoryItems.length} mandatory verified
+                </span>
+              </div>
+              <Progress
+                value={progressPct}
+                aria-label="Mandatory documents verified"
+                className="h-2"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 md:border-l md:pl-5">
+              <CalendarClock
+                className={cn(
+                  'size-4 shrink-0',
+                  deadlineUrgent ? 'text-destructive' : 'text-muted-foreground',
+                )}
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Filing deadline</p>
+                <p className="text-sm font-semibold">
+                  {deadlineDay || 'Not set'}
+                  {term?.daysLeftText && (
+                    <span
+                      className={cn(
+                        'ml-2 text-xs font-medium',
+                        deadlineUrgent
+                          ? 'rounded bg-destructive/10 px-1.5 py-0.5 text-destructive'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {term.daysLeftText}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 md:border-l md:pl-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <Banknote
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Your stipend</p>
+                  <p className="truncate text-sm font-semibold">{release.statusLabel}</p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => navigate('scholar-status')}
+              >
+                Details
+                <ChevronRight className="ml-1 size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
 
 export function ScholarRequirement() {
-  const { data, route, navigate, submitFiling, showToast, getDocumentUrl, syncing } =
-    useStore()
+  const {
+    data,
+    route,
+    navigate,
+    submitFiling,
+    showToast,
+    getDocumentUrl,
+    syncing,
+    session,
+  } = useStore()
   const reqKey = route.params.req === 'reg' ? 'reg' : 'grades'
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
+  const mySchoolId = myScholar?.schoolId || 'citu'
+  const requestedTerm = route.params.term
   const filing =
+    (requestedTerm &&
+      data.filings.find(
+        (f: any) =>
+          f.scholarId === myScholarId &&
+          f.requirementKey === reqKey &&
+          f.term === requestedTerm,
+      )) ||
     data.filings.find(
       (f: any) =>
-        f.scholarId === 's-bea' &&
+        f.scholarId === myScholarId &&
         f.requirementKey === reqKey &&
         f.term === '1st Semester, AY 2026–2027',
     ) ||
     data.filings.find(
-      (f: any) => f.scholarId === 's-bea' && f.requirementKey === reqKey,
+      (f: any) => f.scholarId === myScholarId && f.requirementKey === reqKey,
     ) ||
+    data.filings.find((f: any) => f.requirementKey === reqKey) ||
     data.filings[1]
   const names = data.requirementNames[reqKey]
-  const citu = data.schools.find((s: any) => s.id === 'citu') || data.schools[0]
+  const citu = data.schools.find((s: any) => s.id === mySchoolId) || data.schools[0]
 
   const [lines, setLines] = useState(() => filing.gradeLines.map((l: any) => ({ ...l })))
   const [selectedFile, setSelectedFile] = useState<{
@@ -362,8 +441,17 @@ export function ScholarRequirement() {
   const [fileError, setFileError] = useState('')
   const [attempted, setAttempted] = useState(false)
   const [openingFile, setOpeningFile] = useState(false)
+  const [justFiled, setJustFiled] = useState(false)
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const term = data.terms.find((t: any) => t.id === 'citu-2026-1') || data.terms[0]
+  const term =
+    data.terms.find((t: any) => t.schoolId === mySchoolId && t.name === filing.term) ||
+    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    data.terms[0]
+
+  const isDirty =
+    Boolean(selectedFile) ||
+    JSON.stringify(lines) !== JSON.stringify(filing.gradeLines || [])
 
   const lowest = parseFloat(citu.gradingLowest) || 1.0
   const highest = parseFloat(citu.gradingHighest) || 5.0
@@ -496,7 +584,11 @@ export function ScholarRequirement() {
       fileObj: selectedFile.fileObj,
       gradeLines: lines,
     })
-    if (res?.ok !== false) setSelectedFile(null)
+    if (res?.ok !== false) {
+      setSelectedFile(null)
+      setJustFiled(true)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }
 
   const openStoredDocument = async () => {
@@ -525,7 +617,7 @@ export function ScholarRequirement() {
           <Breadcrumbs
             items={[
               { label: 'Home', onClick: () => navigate('scholar-dashboard') },
-              { label: '1st Semester, AY 2026–2027' },
+              { label: filing.term || term?.name || '1st Semester, AY 2026–2027' },
               { label: names.schoolName },
             ]}
           />
@@ -583,18 +675,67 @@ export function ScholarRequirement() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
-          {filing.state === 'returned' && (
-            <Alert variant="destructive">
-              <AlertTriangle className="size-4" />
-              <AlertTitle>
-                Returned on {filing.returnDate || '20 September'}:{' '}
-                {(filing.returnReason || 'illegible').toLowerCase()}
-              </AlertTitle>
-              <AlertDescription>
-                {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}File a corrected
-                copy. Your earlier copy stays on record.
+          {justFiled && (
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
+              <AlertTitle>Filed — waiting for DOST-VII to check</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  Your new copy is on record (earlier versions stay saved). Once DOST-VII
+                  claims and verifies every mandatory document, you are cleared for the
+                  next release batch.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => navigate('scholar-dashboard')}
+                  >
+                    Back to Home
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate('scholar-status')}
+                  >
+                    View stipend status
+                  </Button>
+                </div>
               </AlertDescription>
             </Alert>
+          )}
+
+          {filing.state === 'returned' && (
+            <div className="space-y-3">
+              <Alert variant="destructive">
+                <AlertTriangle className="size-4" />
+                <AlertTitle>
+                  Returned on {filing.returnDate || '20 September'}:{' '}
+                  {(filing.returnReason || 'illegible').toLowerCase()}
+                </AlertTitle>
+                <AlertDescription>
+                  {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}File a
+                  corrected copy. Your earlier copy stays on record.
+                </AlertDescription>
+              </Alert>
+              {/* On phones, show what was wrong right beside the return remark instead
+                  of 2,000px down in the desktop aside. */}
+              {!selectedFile && (
+                <Card className="lg:hidden">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">
+                      Returned copy ({filing.fileName})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="max-h-56 overflow-hidden rounded-lg border bg-muted">
+                      <GradesDocument kind={filing.docKind} lines={lines} />
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
 
           {filing.state === 'submitted' && (
@@ -974,7 +1115,10 @@ export function ScholarRequirement() {
               scholar scrolls the long requirement page, so "File it" and anything that
               stopped it are always in reach. On wider screens it sits in the flow. */}
           {canEdit && (
-            <div className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:bg-background/95 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:backdrop-blur">
+            <div
+              data-sticky-actions
+              className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:bg-background/95 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:backdrop-blur"
+            >
               {formError && (
                 <Alert variant="destructive" role="alert">
                   <AlertTriangle className="size-4" />
@@ -991,13 +1135,29 @@ export function ScholarRequirement() {
                 >
                   {syncing ? 'Uploading and filing…' : 'File it'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate('scholar-dashboard')}
-                >
-                  Cancel
-                </Button>
+                {isDirty ? (
+                  <ConfirmAction
+                    open={confirmCancelOpen}
+                    onOpenChange={setConfirmCancelOpen}
+                    title="Discard your unsaved changes?"
+                    description="Your edited grade lines and chosen file have not been filed yet. Leaving this page will discard them."
+                    confirmLabel="Discard changes"
+                    destructive
+                    onConfirm={() => navigate('scholar-dashboard')}
+                  >
+                    <Button type="button" variant="outline">
+                      Cancel
+                    </Button>
+                  </ConfirmAction>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate('scholar-dashboard')}
+                  >
+                    Cancel
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -1112,14 +1272,14 @@ export function ScholarRequirement() {
 // role sees: her filings (cleared only when every mandatory one is verified), the current
 // DOST-VII batch, and CIT-U's tuition remittance. Used by Status and by the dashboard, so
 // the two never disagree. No step predicts a date (FR-REL-003).
-function scholarRelease(data) {
+function scholarRelease(data, scholarId = 's-bea') {
   const batchCurrent =
     data.releaseBatches.find((b) => b.id === 'VII-2026-014') || data.releaseBatches[0]
-  const beaInBatch = batchCurrent?.scholars.find((s) => s.id === 's-bea')
+  const beaInBatch = batchCurrent?.scholars.find((s) => s.id === scholarId)
   const remittanceCurrent = data.remittances.find((r) => r.id === '2026-09-0412')
-  const beaTuition = remittanceCurrent?.scholars.find((s) => s.id === 's-bea')
+  const beaTuition = remittanceCurrent?.scholars.find((s) => s.id === scholarId)
 
-  const mandatory = data.filings.filter((f) => f.scholarId === 's-bea' && f.mandatory)
+  const mandatory = data.filings.filter((f) => f.scholarId === scholarId && f.mandatory)
   const cleared = mandatory.length > 0 && mandatory.every((f) => f.state === 'verified')
   const returned = mandatory.find((f) => f.state === 'returned')
   const returnedName = returned
@@ -1229,7 +1389,11 @@ function scholarRelease(data) {
 }
 
 export function ScholarStatus() {
-  const { data } = useStore()
+  const { data, session } = useStore()
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
   const {
     batchCurrent,
     beaInBatch,
@@ -1238,7 +1402,7 @@ export function ScholarStatus() {
     statusLabel: batchStatusLabel,
     steps: releaseSteps,
     tuitionSteps,
-  } = scholarRelease(data)
+  } = scholarRelease(data, myScholar?.id || 's-bea')
   const [tab, setTab] = useState('term')
 
   // The figures across the top of "This term", as the reel's Growth page leads with four.
