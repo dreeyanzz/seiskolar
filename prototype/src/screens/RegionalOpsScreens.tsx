@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   History,
   Inbox,
   Maximize2,
@@ -486,17 +487,19 @@ const inQueueState = (state: string, tab: string) =>
   (tab === 'active' ? state === 'submitted' || state === 'under_review' : state === tab)
 
 export function RegionalQueue() {
-  const { data, route, navigate, claimFiling } = useStore()
+  const { data, route, navigate, claimFiling, activeRole } = useStore()
   const [search, setSearch] = useState('')
   const [schoolFilter, setSchoolFilter] = useState(route.params.school || 'all')
   const [stateFilter, setStateFilter] = useState('active')
   const [reqFilter, setReqFilter] = useState('all')
   const [onlyUnclear, setOnlyUnclear] = useState(true)
+  const [onlyMine, setOnlyMine] = useState(false)
 
   // Every filter but the state, so each tab can say how many filings it holds.
   const inScope = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return data.filings.filter((f) => {
+    const myName = (activeRole?.who || '').toLowerCase()
+    return data.filings.filter((f: any) => {
       if (
         q &&
         !f.scholarName.toLowerCase().includes(q) &&
@@ -507,9 +510,18 @@ export function RegionalQueue() {
       if (schoolFilter !== 'all' && f.schoolId !== schoolFilter) return false
       if (reqFilter !== 'all' && f.requirementKey !== reqFilter) return false
       if (onlyUnclear && f.cleared) return false
+      if (onlyMine && (f.claimedBy || '').toLowerCase() !== myName) return false
       return true
     })
-  }, [data.filings, search, schoolFilter, reqFilter, onlyUnclear])
+  }, [
+    data.filings,
+    search,
+    schoolFilter,
+    reqFilter,
+    onlyUnclear,
+    onlyMine,
+    activeRole?.who,
+  ])
   const filtered = inScope.filter((f) => inQueueState(f.state, stateFilter))
 
   return (
@@ -564,6 +576,13 @@ export function RegionalQueue() {
                 onCheckedChange={(v) => setOnlyUnclear(Boolean(v))}
               />
               Not yet cleared only
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium touch:min-h-11">
+              <Checkbox
+                checked={onlyMine}
+                onCheckedChange={(v) => setOnlyMine(Boolean(v))}
+              />
+              Claimed by me
             </label>
           </div>
         </div>
@@ -647,7 +666,13 @@ export function RegionalQueue() {
                               <StatusBadge status={f.state} label={stateLabel} />
                             </TableCell>
                             <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                              {f.deadlineLabel}
+                              {f.deadlineLabel?.toLowerCase().includes('past') ? (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+                                  {f.deadlineLabel}
+                                </span>
+                              ) : (
+                                f.deadlineLabel
+                              )}
                             </TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                               <Button
@@ -694,6 +719,9 @@ export function RegionalReview() {
     releaseClaim,
     verifyFiling,
     returnFiling,
+    getDocumentUrl,
+    showToast,
+    syncing,
   } = useStore()
   const filing =
     data.filings.find((f) => f.id === route.params.filingId) ||
@@ -881,26 +909,42 @@ export function RegionalReview() {
                   {filing.fileSize} · {filing.fileName}
                 </CardDescription>
               </div>
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <Maximize2 className="mr-1.5 size-3.5" />
-                    Zoom
+              <div className="flex items-center gap-2">
+                {filing.storagePath && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const url = await getDocumentUrl(filing.storagePath)
+                      if (url) window.open(url, '_blank', 'noopener,noreferrer')
+                      else showToast('Could not open stored file.', 'error')
+                    }}
+                  >
+                    <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
+                    Open file
                   </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-2xl">
-                  <DialogHeader>
-                    <DialogTitle>{filing.fileName}</DialogTitle>
-                  </DialogHeader>
-                  <div className="overflow-hidden rounded-lg border bg-muted">
-                    <GradesDocument
-                      kind={filing.docKind}
-                      scholarName={filing.scholarName}
-                      lines={filing.gradeLines}
-                    />
-                  </div>
-                </DialogContent>
-              </Dialog>
+                )}
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Maximize2 className="mr-1.5 size-3.5" />
+                      Zoom
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>{filing.fileName}</DialogTitle>
+                    </DialogHeader>
+                    <div className="overflow-hidden rounded-lg border bg-muted">
+                      <GradesDocument
+                        kind={filing.docKind}
+                        scholarName={filing.scholarName}
+                        lines={filing.gradeLines}
+                      />
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -994,9 +1038,10 @@ export function RegionalReview() {
                     <Button
                       type="button"
                       className="w-full"
+                      disabled={syncing}
                       onClick={() => claimFiling(filing.id)}
                     >
-                      Claim it
+                      {syncing ? 'Claiming…' : 'Claim it'}
                     </Button>
                   </CardContent>
                 </Card>
@@ -1018,9 +1063,10 @@ export function RegionalReview() {
                         <Button
                           type="button"
                           aria-keyshortcuts="V"
+                          disabled={syncing}
                           onClick={() => verifyFiling(filing.id)}
                         >
-                          Verify
+                          {syncing ? 'Saving…' : 'Verify'}
                           <kbd aria-hidden="true" className={KEY_HINT}>
                             V
                           </kbd>
@@ -1029,6 +1075,7 @@ export function RegionalReview() {
                           type="button"
                           variant="destructive"
                           aria-keyshortcuts="R"
+                          disabled={syncing}
                           onClick={() => setReturningMode(true)}
                         >
                           Return it
@@ -1039,7 +1086,8 @@ export function RegionalReview() {
                       </div>
                       <button
                         type="button"
-                        className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
+                        disabled={syncing}
+                        className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50 touch:-mx-1 touch:-my-3.5 touch:px-1 touch:py-3.5"
                         onClick={() => releaseClaim(filing.id)}
                       >
                         Release the claim without deciding
@@ -1132,9 +1180,10 @@ export function RegionalReview() {
                       <Button
                         type="button"
                         variant="destructive"
+                        disabled={syncing}
                         onClick={handleReturnSubmit}
                       >
-                        Return it
+                        {syncing ? 'Returning…' : 'Return it'}
                       </Button>
                       <Button
                         type="button"

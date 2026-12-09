@@ -32,7 +32,7 @@ const ROLE_FILES = {
   scholar: [LOAD.scholar],
   coordinator: [LOAD.coordinator],
   regional: [LOAD.regionalOps, LOAD.regionalAdmin],
-  central: [LOAD.central, LOAD.regionalOps],
+  central: [LOAD.central, LOAD.regionalOps, LOAD.admin],
   admin: [LOAD.admin],
 }
 
@@ -41,7 +41,9 @@ const screen = (load, name) => lazy(() => load().then((m) => ({ default: m[name]
 const ScholarDashboard = screen(LOAD.scholar, 'ScholarDashboard')
 const ScholarRequirement = screen(LOAD.scholar, 'ScholarRequirement')
 const ScholarStatus = screen(LOAD.scholar, 'ScholarStatus')
+const ScholarAccount = screen(LOAD.scholar, 'ScholarAccount')
 const CoordinatorHome = screen(LOAD.coordinator, 'CoordinatorHome')
+const CoordinatorScholars = screen(LOAD.coordinator, 'CoordinatorScholars')
 const CoordinatorTerms = screen(LOAD.coordinator, 'CoordinatorTerms')
 const CoordinatorRequirementNames = screen(
   LOAD.coordinator,
@@ -60,6 +62,7 @@ const RegionalBenefitProposal = screen(LOAD.regionalAdmin, 'RegionalBenefitPropo
 const RegionalSchools = screen(LOAD.regionalAdmin, 'RegionalSchools')
 const RegionalAccounts = screen(LOAD.regionalAdmin, 'RegionalAccounts')
 const RegionalTransfer = screen(LOAD.regionalAdmin, 'RegionalTransfer')
+const CentralHome = screen(LOAD.central, 'CentralHome')
 const CentralBatches = screen(LOAD.central, 'CentralBatches')
 const CentralBatch = screen(LOAD.central, 'CentralBatch')
 const CentralBenefits = screen(LOAD.central, 'CentralBenefits')
@@ -67,6 +70,7 @@ const CentralProposals = screen(LOAD.central, 'CentralProposals')
 const CentralThresholds = screen(LOAD.central, 'CentralThresholds')
 const AdminStaffAccounts = screen(LOAD.admin, 'AdminStaffAccounts')
 const AdminRegions = screen(LOAD.admin, 'AdminRegions')
+const AdminAuditLog = screen(LOAD.admin, 'AdminAuditLog')
 
 // Shown inside the app shell for the moment a role's screens are still downloading.
 function ScreenLoading() {
@@ -84,7 +88,9 @@ const SCREEN_MAP = {
     nav: 'scholar-dashboard',
   },
   'scholar-status': { comp: ScholarStatus, nav: 'scholar-status' },
+  'scholar-account': { comp: ScholarAccount, nav: 'scholar-account' },
   'coordinator-home': { comp: CoordinatorHome, nav: 'coordinator-home' },
+  'coordinator-scholars': { comp: CoordinatorScholars, nav: 'coordinator-scholars' },
   'coordinator-terms': { comp: CoordinatorTerms, nav: 'coordinator-terms' },
   'coordinator-requirement-names': {
     comp: CoordinatorRequirementNames,
@@ -121,6 +127,7 @@ const SCREEN_MAP = {
   'regional-schools': { comp: RegionalSchools, nav: 'regional-schools' },
   'regional-accounts': { comp: RegionalAccounts, nav: 'regional-accounts' },
   'regional-transfer': { comp: RegionalTransfer, nav: 'regional-transfer' },
+  'central-home': { comp: CentralHome, nav: 'central-home' },
   'central-batches': { comp: CentralBatches, nav: 'central-batches' },
   'central-batch': { comp: CentralBatch, nav: 'central-batches' },
   'central-benefits': { comp: CentralBenefits, nav: 'central-benefits' },
@@ -131,6 +138,7 @@ const SCREEN_MAP = {
     nav: 'admin-staff-accounts',
   },
   'admin-regions': { comp: AdminRegions, nav: 'admin-regions' },
+  'admin-audit-log': { comp: AdminAuditLog, nav: 'admin-audit-log' },
 }
 
 // The moment after signing in (from #21): a page-coloured cover with the DOST emblem,
@@ -188,6 +196,7 @@ function RouterView() {
   const {
     activeRole,
     session,
+    authReady,
     theme,
     route,
     resetTick,
@@ -227,6 +236,12 @@ function RouterView() {
     content = <SignInScreen />
   } else if (screenId === 'signed-out' && !activeRole) {
     content = <SignedOutScreen />
+  } else if (!authReady) {
+    content = (
+      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+        Restoring your session…
+      </div>
+    )
   } else if (screenId === 'no-access' || session.roleId === 'unassigned') {
     content = <NoAccessScreen />
   } else if (!activeRole) {
@@ -245,7 +260,8 @@ function RouterView() {
       entry &&
       (meta.role === 'any' ||
         meta.role === activeRole.id ||
-        (screenId === 'record-history' && activeRole.id === 'central'))
+        (screenId === 'record-history' && activeRole.id === 'central') ||
+        (screenId === 'admin-audit-log' && activeRole.id === 'central'))
 
     if (!allowed) {
       content = (

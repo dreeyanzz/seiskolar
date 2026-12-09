@@ -13,7 +13,13 @@ import {
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
-import { PageHeader, StatCard, StatusBadge } from '../components/ui-helpers.tsx'
+import {
+  FilterChips,
+  PageHeader,
+  SearchField,
+  StatCard,
+  StatusBadge,
+} from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import {
   PAGE,
@@ -85,6 +91,12 @@ export function CoordinatorHome() {
           term?.deadline
             ? `Deadline ${term.deadline}, set by DOST-VII · ${term.daysLeftText || '10 days left'}`
             : 'No compliance deadline set by DOST-VII yet'
+        }
+        actions={
+          <Button variant="outline" onClick={() => navigate('coordinator-scholars')}>
+            View scholar roster
+            <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
+          </Button>
         }
       />
 
@@ -200,6 +212,173 @@ export function CoordinatorHome() {
           </CardContent>
         </Card>
       </div>
+    </div>
+  )
+}
+
+export function CoordinatorScholars() {
+  const { data, activeRole } = useStore()
+  const schoolId = activeRole?.schoolId || 'citu'
+  const school = data.schools.find((s: any) => s.id === schoolId) || data.schools[0]
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+
+  const schoolScholars = data.scholars.filter((s: any) => s.schoolId === schoolId)
+  const schoolFilings = data.filings.filter((f: any) => f.schoolId === schoolId)
+
+  const rows = schoolScholars
+    .map((scholar: any) => {
+      const regFiling = schoolFilings.find(
+        (f: any) => f.scholarId === scholar.id && f.requirementKey === 'reg',
+      )
+      const gradesFiling = schoolFilings.find(
+        (f: any) => f.scholarId === scholar.id && f.requirementKey === 'grades',
+      )
+      const hasReturned =
+        regFiling?.state === 'returned' || gradesFiling?.state === 'returned'
+      return {
+        ...scholar,
+        regState: regFiling?.state || (scholar.cleared ? 'verified' : 'not_started'),
+        gradesState:
+          gradesFiling?.state || (scholar.cleared ? 'verified' : 'not_started'),
+        hasReturned,
+      }
+    })
+    .filter((s: any) => {
+      if (filter === 'cleared' && !s.cleared) return false
+      if (filter === 'outstanding' && s.cleared) return false
+      if (filter === 'returned' && !s.hasReturned) return false
+      if (filter === 'not_signed_in' && s.signedIn) return false
+      const q = search.trim().toLowerCase()
+      if (
+        q &&
+        !s.name.toLowerCase().includes(q) &&
+        !s.scholarNumber.toLowerCase().includes(q) &&
+        !(s.programme || '').toLowerCase().includes(q)
+      ) {
+        return false
+      }
+      return true
+    })
+
+  const clearedCount = schoolScholars.filter((s: any) => s.cleared).length
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow={`${school?.short || 'School'} · Scholar roster`}
+        title="Enrolled scholars"
+        description="Track each scholar's Periodic Report compliance and clearance for the current term"
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Listed scholars" value={schoolScholars.length} icon={Users} />
+        <StatCard
+          label="Cleared this term"
+          value={clearedCount}
+          hint="All mandatory documents verified"
+          icon={CheckCircle2}
+        />
+        <StatCard
+          label="Still outstanding"
+          value={Math.max(0, schoolScholars.length - clearedCount)}
+          hint="Needs filing or Regional review"
+          icon={Clock}
+        />
+      </div>
+
+      <Card>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SearchField
+              id="coord-roster-search"
+              label="Search scholars"
+              placeholder="Search name, scholar number, or programme"
+              value={search}
+              onChange={setSearch}
+            />
+            <FilterChips
+              label="Compliance status"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'outstanding', label: 'Outstanding' },
+                { value: 'returned', label: 'Returned' },
+                { value: 'cleared', label: 'Cleared' },
+                { value: 'not_signed_in', label: 'Not signed in' },
+              ]}
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {rows.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              No scholars match this filter.
+            </p>
+          ) : (
+            <div className="card-flush overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Scholar</TableHead>
+                    <TableHead>Programme &amp; year</TableHead>
+                    <TableHead>
+                      {data.requirementNames?.reg?.schoolName || 'Study Load'}
+                    </TableHead>
+                    <TableHead>
+                      {data.requirementNames?.grades?.schoolName || 'Grades'}
+                    </TableHead>
+                    <TableHead>Term status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((s: any) => (
+                    <TableRow key={s.id}>
+                      <TableCell>
+                        <p className="font-medium">{s.name}</p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {s.scholarNumber}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <p className="text-sm">{s.programme}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {s.yearLevel} · {s.scholarshipType} ({s.awardYear})
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={s.regState} />
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={s.gradesState} />
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          status={
+                            s.cleared
+                              ? 'verified'
+                              : s.hasReturned
+                                ? 'returned'
+                                : 'submitted'
+                          }
+                          label={
+                            s.cleared
+                              ? 'Cleared'
+                              : s.hasReturned
+                                ? 'Needs correction'
+                                : 'In progress'
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

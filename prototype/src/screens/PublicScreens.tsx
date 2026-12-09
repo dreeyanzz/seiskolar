@@ -356,35 +356,29 @@ const PILL =
 // shown prior to authentication; a scholar's or coordinator's school is shown only after
 // signing in.
 export function SignInScreen() {
-  const { signInAsRole } = useStore()
+  const { signInWithEmail, signInAsRole } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [demoOpen, setDemoOpen] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const trimmed = email.trim().toLowerCase()
-    if (!trimmed || !password || password === 'wrong') {
-      setErrorMsg('Wrong email or password.')
+    if (!trimmed || !password) {
+      setErrorMsg('Enter both your email and password.')
       return
     }
     setErrorMsg('')
-    if (trimmed.includes('no-role') || trimmed.includes('unassigned')) {
-      signInAsRole('unassigned', { email: trimmed, who: 'New Scholar' })
-      return
-    }
-    if (trimmed.includes('paolo') || trimmed.includes('central')) {
-      signInAsRole('central')
-    } else if (trimmed.includes('lara') || trimmed.includes('admin')) {
-      signInAsRole('admin')
-    } else if (trimmed.includes('ana') || trimmed.includes('regional')) {
-      signInAsRole('regional')
-    } else if (trimmed.includes('ruel') || trimmed.includes('coord')) {
-      signInAsRole('coordinator')
-    } else {
-      signInAsRole('scholar')
+    setSubmitting(true)
+    try {
+      await signInWithEmail(trimmed, password)
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Wrong email or password.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -401,7 +395,7 @@ export function SignInScreen() {
     {
       label: 'Unassigned',
       role: 'No access',
-      signIn: () => signInAsRole('unassigned', { email: 'bea.santiago@example.test' }),
+      signIn: () => signInAsRole('unassigned', { email: 'unassigned@example.test' }),
     },
   ]
 
@@ -515,13 +509,16 @@ export function SignInScreen() {
 
             <Button
               type="submit"
-              className="h-11 w-full gap-2 rounded-[10px] bg-[#0958a6] text-sm font-bold text-white shadow-xs hover:bg-[#0b4783] active:scale-[0.99] dark:bg-[#1769b7] dark:hover:bg-[#1d78ce]"
+              disabled={submitting}
+              className="h-11 w-full gap-2 rounded-[10px] bg-[#0958a6] text-sm font-bold text-white shadow-xs hover:bg-[#0b4783] active:scale-[0.99] disabled:opacity-70 dark:bg-[#1769b7] dark:hover:bg-[#1d78ce]"
             >
-              <span>Sign in</span>
-              <ArrowRight
-                className="size-4 transition-transform duration-150 group-hover/button:translate-x-0.5"
-                aria-hidden="true"
-              />
+              <span>{submitting ? 'Signing in…' : 'Sign in'}</span>
+              {!submitting && (
+                <ArrowRight
+                  className="size-4 transition-transform duration-150 group-hover/button:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              )}
             </Button>
           </form>
         </div>

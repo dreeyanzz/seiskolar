@@ -98,7 +98,11 @@ export function AppShell({
     navigate,
     signInAsRole,
     signOut,
-    resetDemo,
+    refreshData,
+    isSupabaseConfigured,
+    loadingData,
+    syncing,
+    dbError,
   } = useStore()
   // The desktop sidebar is a slim rail of icons that widens over the page while the pointer
   // is on it, or while keyboard focus is inside it; the team asked for it to open only on
@@ -131,7 +135,13 @@ export function AppShell({
 
   if (!activeRole) return <>{children}</>
 
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const citu = data.schools.find((s) => s.id === (activeRole?.schoolId || 'citu')) ||
+    data.schools[0] || {
+      id: 'citu',
+      short: 'CIT-U',
+      primaryColor: '#800000',
+      accentColor: '#F2C200',
+    }
   const queueCount = data.filings.filter(
     (f) => f.state === 'submitted' || f.state === 'under_review',
   ).length
@@ -380,20 +390,41 @@ export function AppShell({
         {!isSlim && (
           <div className="p-3">
             <div className="rounded-xl bg-muted p-4">
-              <p className="text-sm font-semibold">A prototype</p>
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'size-2 rounded-full',
+                    dbError
+                      ? 'bg-destructive'
+                      : isSupabaseConfigured
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500',
+                  )}
+                />
+                <p className="text-sm font-semibold">
+                  {isSupabaseConfigured ? 'Live database' : 'Local preview'}
+                </p>
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Every person and figure here is invented. Changes stay in this browser.
+                {isSupabaseConfigured
+                  ? 'Connected to Supabase. Every change is saved and audited.'
+                  : 'Supabase env vars not set. Running on local preview state.'}
               </p>
               <button
                 type="button"
+                disabled={syncing || loadingData}
                 onClick={() => {
-                  resetDemo()
+                  refreshData()
                   setMobileOpen(false)
                 }}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-text underline-offset-4 hover:underline touch:min-h-11"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-text underline-offset-4 hover:underline disabled:opacity-60 touch:min-h-11"
               >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
-                Reset demo data
+                <RotateCcw
+                  className={cn('size-3.5', (syncing || loadingData) && 'animate-spin')}
+                  aria-hidden="true"
+                />
+                {syncing || loadingData ? 'Syncing…' : 'Sync latest data'}
               </button>
             </div>
           </div>
@@ -453,9 +484,9 @@ export function AppShell({
           <ShieldAlert className="size-4" />
           <span>Test “Nothing to show”</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={resetDemo}>
+        <DropdownMenuItem onSelect={() => refreshData()}>
           <RotateCcw className="size-4" />
-          <span>Reset demo data</span>
+          <span>Sync latest data</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => signOut(activeRole.portal)}>
@@ -605,7 +636,27 @@ export function AppShell({
           className="portal-main flex-1 bg-background outline-none"
         >
           <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-10 lg:px-2 lg:pt-4">
-            {children}
+            {dbError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
+                <span>{dbError}</span>
+                <Button size="sm" variant="outline" onClick={() => refreshData()}>
+                  Retry
+                </Button>
+              </div>
+            )}
+            {loadingData ? (
+              <div
+                role="status"
+                className="py-12 text-center text-sm text-muted-foreground"
+              >
+                Loading records from Supabase…
+              </div>
+            ) : (
+              children
+            )}
           </div>
         </main>
       </div>

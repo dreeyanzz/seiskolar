@@ -135,14 +135,14 @@ export function CommandPalette({ open, onOpenChange }) {
               <span>Preview “Nothing to show” guard</span>
             </CommandItem>
             <CommandItem
-              value="reset demo data restore initial state"
+              value="refresh sync reload data from database"
               onSelect={() => {
                 resetDemo()
                 onOpenChange(false)
               }}
             >
               <RotateCcw className="size-4" />
-              <span>Reset demo data</span>
+              <span>Sync latest data</span>
             </CommandItem>
           </CommandGroup>
         </CommandList>

@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileCheck2,
+  Layers,
+  Shield,
+  Users,
+} from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import {
   Breadcrumbs,
@@ -7,6 +16,7 @@ import {
   PageHeader,
   PageTab,
   PageTabsList,
+  StatCard,
   StatusBadge,
 } from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
@@ -50,6 +60,237 @@ const BATCH_TABS = [
   { value: 'returned', label: 'Returned' },
   { value: 'released', label: 'Released' },
 ]
+
+export function CentralHome() {
+  const { data, navigate } = useStore()
+  const nonDraftBatches = data.releaseBatches.filter((b: any) => b.status !== 'draft')
+  const batchesWaiting = nonDraftBatches.filter(
+    (b: any) => b.status === 'sent' || b.status === 'approved',
+  )
+  const pendingProposals = data.proposals.filter((p: any) => p.status === 'pending')
+  const disputedRemittances = data.remittances.filter((r: any) => r.status === 'disputed')
+
+  const totalScholars = data.schools.reduce(
+    (sum: number, s: any) => sum + (s.scholarsCount || 0),
+    0,
+  )
+  const totalCleared = data.schools.reduce(
+    (sum: number, s: any) => sum + (s.clearedCount || 0),
+    0,
+  )
+  const clearedPct = totalScholars ? Math.round((totalCleared / totalScholars) * 100) : 0
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="DOST-SEI Central Office"
+        title="National overview"
+        description="Cross-region release pipeline, pending benefit proposals, and tuition disputes"
+        actions={
+          <>
+            <Button variant="outline" onClick={() => navigate('admin-audit-log')}>
+              <Shield className="mr-1.5 size-4" aria-hidden="true" />
+              Audit log
+            </Button>
+            <Button onClick={() => navigate('central-batches')}>
+              Review batches
+              <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
+
+      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Scholars nationwide"
+          value={totalScholars}
+          hint={`${totalCleared} cleared (${clearedPct}%)`}
+          icon={Users}
+        />
+        <StatCard
+          label="Batches awaiting action"
+          value={batchesWaiting.length}
+          hint={`${nonDraftBatches.filter((b: any) => b.status === 'sent').length} to approve · ${nonDraftBatches.filter((b: any) => b.status === 'approved').length} to release`}
+          icon={Layers}
+        />
+        <StatCard
+          label="Pending proposals"
+          value={pendingProposals.length}
+          hint="Submitted by Regional Offices"
+          icon={FileCheck2}
+        />
+        <StatCard
+          label="Disputed remittances"
+          value={disputedRemittances.length}
+          hint={`${data.remittances.length} total remittances tracked`}
+          icon={AlertTriangle}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <div>
+              <CardTitle>Batches waiting on Central Office</CardTitle>
+              <CardDescription>
+                Approve sent batches or record LandBank release dates for approved batches
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate('central-batches')}
+            >
+              All batches
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {batchesWaiting.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                All submitted batches have been handled.
+              </p>
+            ) : (
+              <div className="card-flush overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Batch</TableHead>
+                      <TableHead>Region</TableHead>
+                      <TableHead className="text-right">Scholars</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {batchesWaiting.map((b: any) => (
+                      <TableRow key={b.id}>
+                        <TableCell className="font-mono font-medium">{b.id}</TableCell>
+                        <TableCell>{b.region}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {b.totalCount}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={b.status} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            size="sm"
+                            onClick={() => navigate('central-batch', { batchId: b.id })}
+                          >
+                            {b.status === 'sent' ? 'Review' : 'Record release'}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Regional proposals</CardTitle>
+            <CardDescription>
+              {pendingProposals.length} waiting for Central Office decision
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pendingProposals.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No pending proposals.
+              </p>
+            ) : (
+              pendingProposals.slice(0, 4).map((p: any) => (
+                <div
+                  key={p.id}
+                  className="rounded-xl border border-border/70 bg-muted/40 p-3"
+                >
+                  <p className="text-sm font-semibold">{p.title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {p.region} · {p.sentDate}
+                  </p>
+                </div>
+              ))
+            )}
+            <Button
+              variant="outline"
+              className="w-full justify-between"
+              onClick={() => navigate('central-proposals')}
+            >
+              <span>Open proposals queue</span>
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Active regions &amp; schools</CardTitle>
+          <CardDescription>
+            Regional Offices supervising partner schools across the country
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="card-flush overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Region</TableHead>
+                  <TableHead>Supervising Office</TableHead>
+                  <TableHead className="text-right">Schools</TableHead>
+                  <TableHead className="text-right">Scholars</TableHead>
+                  <TableHead className="text-right">Cleared</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.regions.map((r: any) => {
+                  const regCode = `DOST-${r.code}`
+                  const regSchools = data.schools.filter((s: any) => s.region === regCode)
+                  const regScholars = regSchools.reduce(
+                    (sum: number, s: any) => sum + (s.scholarsCount || 0),
+                    0,
+                  )
+                  const regCleared = regSchools.reduce(
+                    (sum: number, s: any) => sum + (s.clearedCount || 0),
+                    0,
+                  )
+                  return (
+                    <TableRow key={r.code}>
+                      <TableCell className="font-mono font-medium">{regCode}</TableCell>
+                      <TableCell>
+                        <p className="font-medium">{r.name}</p>
+                        <p className="text-xs text-muted-foreground">{r.office}</p>
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {regSchools.length}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {regScholars}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {regCleared}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          status={r.inUse ? 'ok' : 'off'}
+                          label={r.inUse ? 'Active' : 'Inactive'}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
 
 export function CentralBatches() {
   const { data, navigate } = useStore()

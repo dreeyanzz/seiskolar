@@ -1297,7 +1297,8 @@ export function RegionalSchools() {
 }
 
 export function RegionalAccounts() {
-  const { data, route, addScholarAccount, addCoordinatorAccount } = useStore()
+  const { data, route, addScholarAccount, addCoordinatorAccount, syncing } = useStore()
+  const [creating, setCreating] = useState(false)
   const [tab, setTab] = useState(
     route.params.tab === 'coordinators' ? 'coordinators' : 'scholars',
   )
@@ -1532,25 +1533,33 @@ export function RegionalAccounts() {
                 <Button
                   type="button"
                   className="w-full"
-                  onClick={() => {
+                  disabled={creating || syncing}
+                  onClick={async () => {
                     if (!checkForm('sch', schEmail, schName)) return
-                    addScholarAccount({
-                      email: schEmail.trim(),
-                      name: schName.trim(),
-                      scholarNumber: schNum,
-                      school: schSchool,
-                      awardYear: schAwardYear,
-                      yearLevel: schYearLevel,
-                      programme: schProgramme,
-                      scholarshipType: schType,
-                    })
-                    // Cleared for the next applicant, so a second click can't repeat it.
-                    setSchEmail('')
-                    setSchName('')
-                    setSchNum('')
+                    setCreating(true)
+                    try {
+                      const res = await addScholarAccount({
+                        email: schEmail.trim(),
+                        name: schName.trim(),
+                        scholarNumber: schNum,
+                        school: schSchool,
+                        awardYear: schAwardYear,
+                        yearLevel: schYearLevel,
+                        programme: schProgramme,
+                        scholarshipType: schType,
+                      })
+                      if (res?.ok !== false) {
+                        // Cleared for the next applicant, so a second click can't repeat it.
+                        setSchEmail('')
+                        setSchName('')
+                        setSchNum('')
+                      }
+                    } finally {
+                      setCreating(false)
+                    }
                   }}
                 >
-                  Create the account
+                  {creating ? 'Creating account…' : 'Create the account'}
                 </Button>
               </CardContent>
             </Card>
@@ -1641,18 +1650,26 @@ export function RegionalAccounts() {
                 <Button
                   type="button"
                   className="w-full"
-                  onClick={() => {
+                  disabled={creating || syncing}
+                  onClick={async () => {
                     if (!checkForm('coord', coordEmail, coordName)) return
-                    addCoordinatorAccount({
-                      email: coordEmail.trim(),
-                      name: coordName.trim(),
-                      school: coordSchool,
-                    })
-                    setCoordEmail('')
-                    setCoordName('')
+                    setCreating(true)
+                    try {
+                      const res = await addCoordinatorAccount({
+                        email: coordEmail.trim(),
+                        name: coordName.trim(),
+                        school: coordSchool,
+                      })
+                      if (res?.ok !== false) {
+                        setCoordEmail('')
+                        setCoordName('')
+                      }
+                    } finally {
+                      setCreating(false)
+                    }
                   }}
                 >
-                  Create the account
+                  {creating ? 'Creating account…' : 'Create the account'}
                 </Button>
               </CardContent>
             </Card>

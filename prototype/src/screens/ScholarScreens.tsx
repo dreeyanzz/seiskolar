@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Banknote,
   CalendarClock,
+  ExternalLink,
   FileCheck2,
   ArrowRight,
   CheckCircle2,
@@ -11,11 +12,13 @@ import {
   Clock3,
   Clock,
   FileText,
+  KeyRound,
   Maximize2,
   Plus,
   RotateCcw,
   Trash2,
   Upload,
+  User,
 } from 'lucide-react'
 import { cn } from 'cn'
 import { useStore } from '../context/StoreContext.jsx'
@@ -23,6 +26,7 @@ import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
   Breadcrumbs,
   FeatureCard,
+  FilterChips,
   PageHeader,
   PageTab,
   PageTabsList,
@@ -72,10 +76,36 @@ function PassesBadge({ passes }: { passes: boolean | null }) {
 }
 
 export function ScholarDashboard() {
-  const { data, navigate, activeRole } = useStore()
+  const { data, navigate, activeRole, session } = useStore()
   const release = scholarRelease(data)
-  const beaFilings = data.filings.filter((f) => f.scholarId === 's-bea')
-  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
+  const mySchoolId = myScholar?.schoolId || 'citu'
+
+  const schoolTerms = data.terms.filter(
+    (t: any) =>
+      t.schoolId === mySchoolId &&
+      (t.id === 'citu-2026-1' ||
+        t.id === 'citu-2025-2' ||
+        data.filings.some((f: any) => f.scholarId === myScholarId && f.term === t.name)),
+  )
+  const [selectedTermId, setSelectedTermId] = useState(
+    () =>
+      schoolTerms.find((t: any) => t.id === 'citu-2026-1')?.id ||
+      schoolTerms[0]?.id ||
+      'citu-2026-1',
+  )
+  const term =
+    schoolTerms.find((t: any) => t.id === selectedTermId) ||
+    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    data.terms[0]
+
+  const beaFilings = data.filings.filter(
+    (f: any) => f.scholarId === myScholarId && (!term || f.term === term.name),
+  )
   const regReq = data.requirementNames.reg
   const gradesReq = data.requirementNames.grades
 
@@ -142,7 +172,7 @@ export function ScholarDashboard() {
       <PageHeader
         eyebrow={`${greeting}, ${firstName}`}
         title={term?.name || '1st Semester, AY 2026–2027'}
-        description="RA 7687 · Award batch 2024 · BS Computer Science, 3rd year"
+        description={`${myScholar?.scholarshipType || 'RA 7687'} · Award batch ${myScholar?.awardYear || '2024'} · ${myScholar?.programme || 'BS Computer Science'}, ${myScholar?.yearLevel || '3rd year'}`}
         actions={
           <>
             <Button variant="outline" onClick={() => navigate('scholar-status')}>
@@ -157,6 +187,15 @@ export function ScholarDashboard() {
           </>
         }
       />
+
+      {schoolTerms.length > 1 && (
+        <FilterChips
+          label="Academic term"
+          value={term?.id || selectedTermId}
+          onChange={setSelectedTermId}
+          options={schoolTerms.map((t: any) => ({ value: t.id, label: t.name }))}
+        />
+      )}
 
       {/* The reel's first row: a wide card beside a narrower one. Here the wide one is the
           term's filings and the narrow one the dark feature card. On phones the feature
@@ -295,28 +334,36 @@ export function ScholarDashboard() {
 }
 
 export function ScholarRequirement() {
-  const { data, route, navigate, submitFiling, showToast } = useStore()
+  const { data, route, navigate, submitFiling, showToast, getDocumentUrl, syncing } =
+    useStore()
   const reqKey = route.params.req === 'reg' ? 'reg' : 'grades'
   const filing =
-    data.filings.find((f) => f.scholarId === 's-bea' && f.requirementKey === reqKey) ||
+    data.filings.find(
+      (f: any) =>
+        f.scholarId === 's-bea' &&
+        f.requirementKey === reqKey &&
+        f.term === '1st Semester, AY 2026–2027',
+    ) ||
+    data.filings.find(
+      (f: any) => f.scholarId === 's-bea' && f.requirementKey === reqKey,
+    ) ||
     data.filings[1]
   const names = data.requirementNames[reqKey]
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const citu = data.schools.find((s: any) => s.id === 'citu') || data.schools[0]
 
-  const [lines, setLines] = useState(() => filing.gradeLines.map((l) => ({ ...l })))
+  const [lines, setLines] = useState(() => filing.gradeLines.map((l: any) => ({ ...l })))
   const [selectedFile, setSelectedFile] = useState<{
     name: string
     sizeLabel: string
+    fileObj?: File
   } | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  // formError is shown next to "File it" (where the scholar is when it happens);
-  // fileError is shown under the drop zone (where the file was chosen).
   const [formError, setFormError] = useState('')
   const [fileError, setFileError] = useState('')
-  // After a failed "File it", the subject lines that stop it are marked on the field.
   const [attempted, setAttempted] = useState(false)
+  const [openingFile, setOpeningFile] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
+  const term = data.terms.find((t: any) => t.id === 'citu-2026-1') || data.terms[0]
 
   const lowest = parseFloat(citu.gradingLowest) || 1.0
   const highest = parseFloat(citu.gradingHighest) || 5.0
@@ -382,6 +429,7 @@ export function ScholarRequirement() {
     setSelectedFile({
       name: file.name,
       sizeLabel: `${file.name.split('.').pop()?.toUpperCase()} · ${mb} MB`,
+      fileObj: file,
     })
   }
 
@@ -415,9 +463,7 @@ export function ScholarRequirement() {
     }, 0)
   }
 
-  const handleSubmitFiling = () => {
-    // A filing is a file: "File it" never files without a newly chosen scan, so a
-    // returned copy can't be "fixed" by filing nothing new.
+  const handleSubmitFiling = async () => {
     if (!selectedFile) {
       setFormError(
         'Choose the scan to file first: drop it in "The file" above, or use the sample scan.',
@@ -443,14 +489,26 @@ export function ScholarRequirement() {
     }
     setFormError('')
     setAttempted(false)
-    submitFiling({
+    const res = await submitFiling({
       filingId: filing.id,
       fileName: selectedFile.name,
       fileSize: selectedFile.sizeLabel,
+      fileObj: selectedFile.fileObj,
       gradeLines: lines,
     })
-    // The next "File it" needs another new scan.
-    setSelectedFile(null)
+    if (res?.ok !== false) setSelectedFile(null)
+  }
+
+  const openStoredDocument = async () => {
+    if (!filing.storagePath) return
+    setOpeningFile(true)
+    const url = await getDocumentUrl(filing.storagePath)
+    setOpeningFile(false)
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } else {
+      showToast('Could not generate a signed link for this file.', 'error')
+    }
   }
 
   // Lines that can't count toward the weighted average yet (missing or out-of-scale).
@@ -928,9 +986,10 @@ export function ScholarRequirement() {
                 <Button
                   type="button"
                   className="max-sm:flex-1"
+                  disabled={syncing}
                   onClick={handleSubmitFiling}
                 >
-                  File it
+                  {syncing ? 'Uploading and filing…' : 'File it'}
                 </Button>
                 <Button
                   type="button"
@@ -981,37 +1040,51 @@ export function ScholarRequirement() {
                     {selectedFile ? selectedFile.sizeLabel : filing.fileSize}
                   </CardDescription>
                 </div>
-                <Dialog>
-                  <DialogTrigger asChild>
+                <div className="flex items-center gap-1">
+                  {filing.storagePath && (
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title="Expand scan"
-                      aria-label="Expand scan"
+                      disabled={openingFile || syncing}
+                      title="Open uploaded file"
+                      aria-label="Open uploaded file"
+                      onClick={openStoredDocument}
                     >
-                      <Maximize2 className="size-3.5" />
+                      <ExternalLink className="size-3.5" />
                     </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                      <DialogTitle>
-                        {selectedFile ? selectedFile.name : filing.fileName}
-                      </DialogTitle>
-                    </DialogHeader>
-                    <div className="overflow-hidden rounded-lg border bg-muted">
-                      <GradesDocument
-                        kind={
-                          selectedFile
-                            ? reqKey === 'grades'
-                              ? 'grades'
-                              : 'registration'
-                            : filing.docKind
-                        }
-                        lines={lines}
-                      />
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                  )}
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        title="Expand scan"
+                        aria-label="Expand scan"
+                      >
+                        <Maximize2 className="size-3.5" />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl">
+                      <DialogHeader>
+                        <DialogTitle>
+                          {selectedFile ? selectedFile.name : filing.fileName}
+                        </DialogTitle>
+                      </DialogHeader>
+                      <div className="overflow-hidden rounded-lg border bg-muted">
+                        <GradesDocument
+                          kind={
+                            selectedFile
+                              ? reqKey === 'grades'
+                                ? 'grades'
+                                : 'registration'
+                              : filing.docKind
+                          }
+                          lines={lines}
+                        />
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -1375,6 +1448,211 @@ export function ScholarStatus() {
           </Card>
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+// Scholar Profile, Contact Details & Security (SRS §2.2 & StudentAid / GOV.UK standards).
+export function ScholarAccount() {
+  const { data, session, activeRole, updateOwnProfile, updateOwnPassword, syncing } =
+    useStore()
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+
+  const [fullName, setFullName] = useState(activeRole?.who || session?.who || '')
+  const [phone, setPhone] = useState(session?.phone || '')
+  const [profileErr, setProfileErr] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwErr, setPwErr] = useState('')
+  const [savingPw, setSavingPw] = useState(false)
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!fullName.trim()) {
+      setProfileErr('Enter your full name.')
+      return
+    }
+    setProfileErr('')
+    setSavingProfile(true)
+    await updateOwnProfile({ fullName, phone })
+    setSavingProfile(false)
+  }
+
+  const handleSavePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (newPassword.length < 8) {
+      setPwErr('Password must be at least 8 characters long.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwErr('Passwords do not match.')
+      return
+    }
+    setPwErr('')
+    setSavingPw(true)
+    const res = await updateOwnPassword(newPassword)
+    setSavingPw(false)
+    if (res?.ok) {
+      setNewPassword('')
+      setConfirmPassword('')
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Scholar account"
+        title="Profile & security"
+        description="Update your contact details or change your password. Scholarship details are maintained by your DOST Regional Office."
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <User className="size-4 text-primary-text" aria-hidden="true" />
+              Scholarship record
+            </CardTitle>
+            <CardDescription>Read-only official award details</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Scholar number</span>
+              <span className="font-mono font-medium">
+                {myScholar?.scholarNumber || '2024-07-00001'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">School</span>
+              <span className="font-medium">{myScholar?.school || 'CIT-U'}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Programme</span>
+              <span className="text-right font-medium">
+                {myScholar?.programme || 'BS Computer Science'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Scholarship type</span>
+              <span className="font-medium">
+                {myScholar?.scholarshipType || 'RA 7687'} ·{' '}
+                {myScholar?.awardYear || '2024'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Year level</span>
+              <span className="font-medium">{myScholar?.yearLevel || '3rd year'}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Contact details</CardTitle>
+            <CardDescription>Saved directly to your Supabase profile</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSaveProfile} noValidate>
+              {profileErr && (
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangle className="size-4" />
+                  <AlertDescription>{profileErr}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-email">Email (read-only)</Label>
+                <Input
+                  id="acct-email"
+                  value={activeRole?.email || session?.email || ''}
+                  readOnly
+                  className="bg-muted text-muted-foreground"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-name">Full name</Label>
+                <Input
+                  id="acct-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-phone">Mobile number</Label>
+                <Input
+                  id="acct-phone"
+                  type="tel"
+                  placeholder="09XX XXX XXXX"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={savingProfile || syncing}
+              >
+                {savingProfile ? 'Saving…' : 'Save contact details'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="size-4 text-primary-text" aria-hidden="true" />
+              Change password
+            </CardTitle>
+            <CardDescription>Updates your Supabase sign-in credentials</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSavePassword} noValidate>
+              {pwErr && (
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangle className="size-4" />
+                  <AlertDescription>{pwErr}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-new-pw">New password</Label>
+                <Input
+                  id="acct-new-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value)
+                    if (pwErr) setPwErr('')
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-confirm-pw">Confirm new password</Label>
+                <Input
+                  id="acct-confirm-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Re-enter your new password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    if (pwErr) setPwErr('')
+                  }}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={savingPw || syncing}>
+                {savingPw ? 'Updating password…' : 'Update password'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

@@ -12,6 +12,7 @@ export const ROLES = {
     nav: [
       ['scholar-dashboard', 'Home', 'home'],
       ['scholar-status', 'Status', 'route'],
+      ['scholar-account', 'Account', 'users'],
     ],
   },
   coordinator: {
@@ -23,6 +24,7 @@ export const ROLES = {
     homeScreen: 'coordinator-home',
     nav: [
       ['coordinator-home', 'Home', 'home'],
+      ['coordinator-scholars', 'Scholars', 'users'],
       ['coordinator-terms', 'Calendar', 'calendar'],
       ['coordinator-requirement-names', 'Requirement names', 'tag'],
       ['coordinator-remittances', 'Tuition', 'banknote'],
@@ -57,12 +59,14 @@ export const ROLES = {
     who: 'Paolo Reyes',
     email: 'paolo.reyes@example.test',
     what: 'Central Office',
-    homeScreen: 'central-batches',
+    homeScreen: 'central-home',
     nav: [
+      ['central-home', 'Overview', 'home'],
       ['central-batches', 'Release batches', 'layers'],
       ['central-benefits', 'Benefits', 'award'],
       ['central-proposals', 'Proposals', 'filecheck'],
       ['central-thresholds', 'Thresholds', 'target'],
+      ['admin-audit-log', 'Audit log', 'shield'],
     ],
   },
   admin: {
@@ -76,6 +80,7 @@ export const ROLES = {
     nav: [
       ['admin-staff-accounts', 'Staff accounts', 'shield'],
       ['admin-regions', 'Regions', 'map'],
+      ['admin-audit-log', 'Audit log', 'checklist'],
     ],
   },
 }
@@ -100,7 +105,13 @@ export const ALL_SCREENS = [
   { id: 'scholar-dashboard', label: 'Scholar: dashboard', role: 'scholar' },
   { id: 'scholar-requirement', label: 'Scholar: a requirement', role: 'scholar' },
   { id: 'scholar-status', label: 'Scholar: stipend and tuition', role: 'scholar' },
+  { id: 'scholar-account', label: 'Scholar: account & security', role: 'scholar' },
   { id: 'coordinator-home', label: 'Coordinator: home', role: 'coordinator' },
+  {
+    id: 'coordinator-scholars',
+    label: 'Coordinator: scholars roster',
+    role: 'coordinator',
+  },
   {
     id: 'coordinator-terms',
     label: 'Coordinator: academic calendar',
@@ -164,6 +175,7 @@ export const ALL_SCREENS = [
     role: 'regional',
   },
   { id: 'record-history', label: "A record's history", role: 'regional' },
+  { id: 'central-home', label: 'Central Office: national overview', role: 'central' },
   {
     id: 'central-batches',
     label: 'Central Office: release batches',
@@ -191,10 +203,13 @@ export const ALL_SCREENS = [
     role: 'admin',
   },
   { id: 'admin-regions', label: 'Admin: regions', role: 'admin' },
+  { id: 'admin-audit-log', label: 'Audit log', role: 'admin' },
 ]
 
 export function createInitialState() {
   return {
+    auditLogs: [],
+    profiles: [],
     regions: [
       {
         code: 'VII',
