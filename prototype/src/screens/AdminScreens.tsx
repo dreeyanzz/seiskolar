@@ -17,6 +17,7 @@ import {
   StatusBadge,
 } from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
+import { StaggerGroup } from '../components/MotionPrimitives.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -823,7 +824,7 @@ export function AdminAuditLog() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Recorded events" value={logs.length} icon={ShieldCheck} />
         <StatCard
           label="Matching current filter"
@@ -835,7 +836,7 @@ export function AdminAuditLog() {
           value="Append-only"
           hint="Database trigger blocks updates & deletes"
         />
-      </div>
+      </StaggerGroup>
 
       <Card>
         <CardHeader className="space-y-3">

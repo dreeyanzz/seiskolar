@@ -406,112 +406,11 @@
 
 /* ---- Portal motion ----
 
-   After the dashboard reel the team sent on 8 December 2026 (an admin dashboard by Code
-   XR): moving to another screen blurs the old page away, the new page's blocks rise into
-   place one after another and come into focus, figures count up (CountUp in
-   components/ui-helpers.tsx), statistic cards lift 3px under the pointer, and the sidebar's
-   highlight slides to the link pressed. The reel's frosted glass was not taken, at the
-   team's request. With reduced motion none of it runs: pages swap at once and figures show
-   their value. */
-
-/* Moving between screens. StoreContext wraps each route change in a view transition and
-   sets data-page-switch while it runs. The names below exist only then, so the theme's
-   circular reveal (data-theme-switch) still moves the whole page as one. The page panel's
-   old picture blurs and fades out; the new page is shown live, and its blocks bring
-   themselves in (.portal-page, below). The rest of the window swaps at once. */
-:root[data-page-switch] .portal-main {
-  view-transition-name: portal-page;
-}
-:root[data-page-switch] .portal-nav-active {
-  view-transition-name: portal-nav-active;
-}
-:root[data-page-switch]::view-transition-old(root),
-:root[data-page-switch]::view-transition-new(root),
-:root[data-page-switch]::view-transition-new(portal-page) {
-  animation: none;
-}
-:root[data-page-switch]::view-transition-group(portal-page) {
-  animation-duration: 0s;
-}
-:root[data-page-switch]::view-transition-old(portal-page) {
-  animation: portal-page-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-@keyframes portal-page-out {
-  to {
-    opacity: 0;
-    filter: blur(10px);
-    transform: translateY(-6px) scale(0.995);
-  }
-}
-/* The sidebar's highlight glides from the old link to the new one. */
-:root[data-page-switch]::view-transition-group(portal-nav-active) {
-  animation-duration: 420ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* A new page's blocks rise 14px, come into focus and fade in, 70ms apart, top to bottom.
-   .portal-page holds the screen; its screen's own blocks (title, rows of cards, cards) are
-   the ones that move. A row marked .portal-stagger lets its cards move one by one instead,
-   each starting from the row's turn (--i, inherited) plus its own (--j). The animations
-   fill backwards only, so nothing stays transformed or filtered once they end. */
-@keyframes portal-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-    filter: blur(6px);
-  }
-}
-.portal-page > * > * {
-  animation: portal-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 70ms + 40ms);
-}
-.portal-page > * > .portal-stagger {
-  animation: none;
-}
-/* A .portal-stagger row deeper in the page (inside a tab panel, say) staggers too, and
-   plays again each time its panel opens, as the reel's pages do when a tab changes. */
-.portal-page .portal-stagger > * {
-  animation: portal-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc((var(--i, 0) + var(--j, 0)) * 70ms + 40ms);
-}
-.portal-page > * > :nth-child(2) {
-  --i: 1;
-}
-.portal-page > * > :nth-child(3) {
-  --i: 2;
-}
-.portal-page > * > :nth-child(4) {
-  --i: 3;
-}
-.portal-page > * > :nth-child(5) {
-  --i: 4;
-}
-.portal-page > * > :nth-child(n + 6) {
-  --i: 5;
-}
-.portal-stagger > :nth-child(2) {
-  --j: 1;
-}
-.portal-stagger > :nth-child(3) {
-  --j: 2;
-}
-.portal-stagger > :nth-child(4) {
-  --j: 3;
-}
-.portal-stagger > :nth-child(n + 5) {
-  --j: 4;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .portal-page > * > *,
-  .portal-page .portal-stagger > * {
-    animation: none;
-  }
-  :root[data-page-switch]::view-transition-old(portal-page),
-  :root[data-page-switch]::view-transition-group(portal-nav-active) {
-    animation: none;
-  }
-}
+   Route transitions, staggered card entrances, shared-layout nav/tab/filter highlights,
+   counters, timelines, and the sign-in/login transitions are driven by Framer Motion
+   (src/lib/motion.ts and src/components/MotionPrimitives.tsx) under a root
+   <MotionConfig reducedMotion="user">. Only the root circular theme reveal and the
+   homepage intro light-mask sweep stay in CSS below. */
 
 /* Switching light and dark mode (toggleTheme in StoreContext). While data-theme-switch is
    set, no CSS transition runs, so every colour lands in the new theme at once and the
@@ -528,15 +427,7 @@
   mix-blend-mode: normal;
 }
 
-/* The motion of the sign-in, signed-out and account-not-ready screens (PublicFrame in
-   screens/PublicScreens.tsx), after the sliding sign-in panel the team chose as a reference.
-
-   --pf-fill is the portal's colour: the school's own on the School portal (CIT-U's maroon),
-   Ledger Navy on the DOST console. Registered as a colour, it can be transitioned, so on a
-   portal switch the colour panel, the chosen tab and the main buttons all turn from
-   one portal's colour to the other's together. It paints them flat: the gradient band it
-   once made with a darker shade went when these screens took the homepage's look
-   (7 December 2026). */
+/* Brand fill token for PublicFrame (Sign in, Signed out, Account not ready). */
 @property --pf-fill {
   syntax: '<color>';
   inherits: true;
@@ -546,138 +437,8 @@
   transition: --pf-fill 700ms cubic-bezier(0.7, 0, 0.2, 1);
 }
 
-/* Entrance: the screen rises into place, once per page load. (The header is the
-   homepage's, which does not move.) pf-fade is also used by the invitations and forms below. */
-@keyframes pf-rise {
-  from {
-    opacity: 0;
-    translate: 0 18px;
-  }
-}
-@keyframes pf-fade {
-  from {
-    opacity: 0;
-  }
-}
-.pf-rise {
-  animation: pf-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
-}
-
-/* Moving text. A heading's words (RiseWords in PublicScreens.tsx) rise into place one
-   after another, each from behind its own lower edge (overflow: clip on .pf-word, with a
-   small clip margin so the tops of capitals are never shaved off), and the line under a
-   heading (.pf-lead) fades up after them. --pf-text-delay says when the first word starts:
-   after the card's own entrance by default, later inside the panel and the forms, whose
-   layers fade in first. --i is the word's place in the heading. */
-@keyframes pf-word {
-  from {
-    translate: 0 115%;
-  }
-}
-@keyframes pf-lead {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
-}
-.pf-word {
-  display: inline-block;
-  overflow: clip;
-  /* 0.1em: Raleway's descenders (the g of "Sign in") reach almost to the line's edge, and
-     a word that starts 115% down is still fully outside this margin. */
-  overflow-clip-margin: 0.1em;
-  vertical-align: top;
-}
-.pf-word > span {
-  display: inline-block;
-  animation: pf-word 750ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--pf-text-delay, 260ms) + var(--i, 0) * 75ms);
-}
-.pf-lead {
-  animation: pf-lead 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--pf-text-delay, 260ms) + 260ms);
-}
-.pf-invite {
-  --pf-text-delay: 400ms;
-}
-/* A layer or form that is not in use holds its text still, so the animation starts over
-   the moment it turns active: a CSS animation restarts when its name comes back. */
-:is(.pf-invite, .pf-form)[data-active='false'] :is(.pf-word > span, .pf-lead) {
-  animation: none;
-}
-
-/* The colour panel on a desktop: it covers the half of the sign-in card whose form is not
-   in use, and slides across to the other half on a switch. The same slow-fast-slow curve
-   as the colour change, so both land together. */
-.pf-panel {
-  transition: translate 700ms cubic-bezier(0.7, 0, 0.2, 1);
-}
-
-/* The panel's two invitations (one per portal, stacked in the same grid cell). The one
-   leaving fades out fast; the one arriving waits until the panel is past halfway, then
-   fades in and drifts from the side the panel came from. */
-.pf-invite {
-  transition:
-    opacity 200ms ease-in,
-    translate 200ms ease-in;
-}
-.pf-invite[data-active='false'] {
-  opacity: 0;
-}
-.pf-invite[data-active='true'] {
-  transition:
-    opacity 400ms ease-out 320ms,
-    translate 500ms cubic-bezier(0.16, 1, 0.3, 1) 320ms;
-}
-.pf-invite[data-side='school'][data-active='false'] {
-  translate: 2rem 0;
-}
-.pf-invite[data-side='console'][data-active='false'] {
-  translate: -2rem 0;
-}
-
-/* The two forms. On phones and tablets only the chosen portal's form is in the card, and it
-   fades in. On a desktop both are in place, one under the panel, and the one the panel
-   uncovers fades up as the panel passes it. */
-.pf-form[data-active='false'] {
-  display: none;
-}
-.pf-form[data-active='true'] {
-  animation: pf-fade 400ms ease-out both;
-}
-@media (width >= 48rem) {
-  .pf-form {
-    --pf-text-delay: 380ms;
-    transition: opacity 300ms ease-in;
-  }
-  .pf-form[data-active='false'] {
-    display: block;
-    opacity: 0;
-  }
-  .pf-form[data-active='true'] {
-    animation: none;
-    transition: opacity 450ms ease-out 300ms;
-  }
-}
-
-/* The angled tabs' colour fill (phones and tablets) slides under the chosen tab. Each tab
-   is 9rem wide with a 0.75rem gap, so the second tab starts 9.75rem in. */
-.pf-tab-fill {
-  transition: translate 500ms cubic-bezier(0.7, 0, 0.2, 1);
-}
-.pf-tab-fill[data-portal='console'] {
-  translate: 9.75rem 0;
-}
-
-/* The homepage's loading screen (HomeIntro in PublicScreens.tsx), after the
-   loader on sei.dost.gov.ph, whose band these values copy (its .shimmer-mask and
-   sweep-light, read from the site on 6 December 2026). The contents are masked by a
-   gradient twice their width, slanted at -60deg: clear, then a soft rise to full at its
-   centre, then a soft fall to clear. Moving that mask from 140% to -50% carries the band
-   from beyond the left edge to beyond the right edge in 4s, slow at both ends, so only
-   what the band covers shows, brightest at its centre. sei's loader then fades away
-   after 4s, over 0.7s; this one does the same, and HomeIntro removes itself when the
-   fade ends: about 4.7s in all. */
+/* The homepage intro's slanted light-band mask sweep (HomeIntro in PublicScreens.tsx),
+   matching sei.dost.gov.ph's shimmer mask; the outer fade-out is driven by Framer Motion. */
 @keyframes pf-intro-sweep {
   from {
     mask-position: 140% 0;
@@ -686,13 +447,10 @@
     mask-position: -50% 0;
   }
 }
-@keyframes pf-intro-out {
-  to {
+@keyframes pf-fade {
+  from {
     opacity: 0;
   }
-}
-.pf-intro {
-  animation: pf-intro-out 700ms ease-out 4000ms both;
 }
 .pf-intro-sweep {
   mask-image: linear-gradient(
@@ -711,79 +469,10 @@
   animation: pf-intro-sweep 4s ease-in-out both;
 }
 
-/* Reduced motion: nothing slides or rises. Colours and words still change, by fading. */
 @media (prefers-reduced-motion: reduce) {
-  .pf-rise {
-    animation: none;
-  }
-  .pf-panel,
-  .pf-tab-fill {
-    transition: none;
-  }
-  .pf-invite {
-    translate: none !important;
-  }
-  .pf-word > span,
-  .pf-lead {
-    animation-name: pf-fade;
-  }
-  /* The loading screen shows its contents whole, fading them in, and goes sooner. */
   .pf-intro-sweep {
     mask-image: none;
     animation: pf-fade 600ms ease-out both;
-  }
-  .pf-intro {
-    animation-delay: 1900ms;
-  }
-}
-
-/* The moment after signing in (LoginTransition in App.jsx, from #21), about 1.65s:
-   - 0% to 28% (about 460ms): a page-coloured cover with the DOST emblem fades in over
-     the sign-in page;
-   - 28% to 58% (about 500ms): it stays fully opaque while the dashboard replaces the
-     sign-in page behind it (signInAsRole in StoreContext.jsx swaps at 640ms), so the
-     swap never shows;
-   - 58% to 100% (about 690ms): it fades out onto the dashboard.
-   With reduced motion it is a 750ms fade with no movement. */
-@keyframes pf-login-overlay {
-  0% {
-    opacity: 0;
-  }
-  28%,
-  58% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes pf-login-brand {
-  0% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.97);
-  }
-  32%,
-  58% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.015);
-  }
-}
-.pf-login-overlay {
-  animation: pf-login-overlay 1650ms ease-in-out both;
-}
-.pf-login-brand {
-  animation: pf-login-brand 1650ms ease-in-out both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pf-login-overlay {
-    animation-duration: 750ms;
-  }
-  .pf-login-brand {
-    animation: pf-login-overlay 750ms ease-in-out both;
   }
 }
 

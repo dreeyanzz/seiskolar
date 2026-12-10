@@ -1,7 +1,10 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react'
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion'
 import { StoreProvider, useStore } from './context/StoreContext.jsx'
 import { ALL_SCREENS } from './data/initialState.js'
 import { AppShell } from './components/AppShell.tsx'
+import { MotionPage } from './components/MotionPrimitives.tsx'
+import { EASE_OUT } from './lib/motion.ts'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SeiskolarLogo } from './components/Icons.jsx'
@@ -75,9 +78,15 @@ const AdminAuditLog = screen(LOAD.admin, 'AdminAuditLog')
 // Shown inside the app shell for the moment a role's screens are still downloading.
 function ScreenLoading() {
   return (
-    <p role="status" className="py-10 text-sm text-muted-foreground">
+    <motion.p
+      role="status"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, ease: EASE_OUT }}
+      className="py-10 text-sm text-muted-foreground"
+    >
       Loading this screen…
-    </p>
+    </motion.p>
   )
 }
 
@@ -144,38 +153,64 @@ const SCREEN_MAP = {
 // The moment after signing in (from #21): a page-coloured cover with the DOST emblem,
 // "SEIskolar" and who is signing in fades in over the sign-in page, stays while the
 // dashboard replaces it underneath (signInAsRole in StoreContext.jsx waits 640ms, 320ms
-// with reduced motion, before it swaps), then fades out onto the dashboard. Its keyframes
-// are .pf-login-overlay and .pf-login-brand in index.css. It clears itself when its
-// animation ends, or after 1.9s if the animation never reports its end. A screen reader
-// hears "Signing in as" and the name, once.
+// with reduced motion, before it swaps), then fades out onto the dashboard. Driven by
+// Framer Motion with GPU-accelerated opacity/transform; clears itself on animation
+// complete or after a safety timeout. A screen reader hears "Signing in as" and the name.
 function LoginTransition({ splash, onDone }) {
+  const reduced = useReducedMotion()
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
+  const doneCalledRef = useRef(false)
+
+  const finish = () => {
+    if (doneCalledRef.current) return
+    doneCalledRef.current = true
+    onDoneRef.current()
+  }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => onDoneRef.current(), 1900)
+    doneCalledRef.current = false
+    const timer = window.setTimeout(finish, reduced ? 950 : 1900)
     return () => window.clearTimeout(timer)
-  }, [splash.id])
+  }, [splash.id, reduced])
+
+  const duration = reduced ? 0.75 : 1.65
 
   return (
-    <div
+    <motion.div
       key={splash.id}
       role="status"
       aria-live="polite"
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) onDoneRef.current()
+      initial={{ opacity: 0 }}
+      animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{
+        duration,
+        times: [0, 0.28, 0.58, 1],
+        ease: 'easeInOut',
       }}
-      className="pf-login-overlay pointer-events-auto fixed inset-0 z-100 grid place-items-center bg-background px-6"
+      onAnimationComplete={finish}
+      className="pointer-events-auto fixed inset-0 z-100 grid place-items-center bg-background px-6"
     >
       <span className="sr-only">Signing in as {splash.who}</span>
-      <div
+      <motion.div
         aria-hidden="true"
-        className="pf-login-brand flex flex-col items-center gap-4 text-center"
+        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
+        animate={
+          reduced
+            ? { opacity: [0, 1, 1, 0] }
+            : {
+                opacity: [0, 1, 1, 0],
+                y: [8, 0, 0, -2],
+                scale: [0.96, 1, 1, 1.015],
+              }
+        }
+        transition={{
+          duration,
+          times: [0, 0.32, 0.58, 1],
+          ease: 'easeInOut',
+        }}
+        className="flex flex-col items-center gap-4 text-center"
       >
-        {/* The emblem sits on a white tile in both themes, as in the homepage's header.
-            It used to drop the logo's white backing with a blend mode (multiply, and
-            screen with the colours inverted in dark mode), but the brand's animation
-            transforms it, which isolates the blend, so dark mode showed a black square. */}
         <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
           <SeiskolarLogo framed={false} className="size-full" />
         </span>
@@ -187,8 +222,8 @@ function LoginTransition({ splash, onDone }) {
             {splash.who} · {splash.roleLabel}
           </p>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -231,31 +266,53 @@ function RouterView() {
   let content = null
 
   if (screenId === 'home') {
-    content = <HomepageScreen />
+    content = (
+      <MotionPage key="public-home">
+        <HomepageScreen />
+      </MotionPage>
+    )
   } else if (screenId === 'sign-in') {
-    content = <SignInScreen />
+    content = (
+      <MotionPage key="public-sign-in">
+        <SignInScreen />
+      </MotionPage>
+    )
   } else if (screenId === 'signed-out' && !activeRole) {
-    content = <SignedOutScreen />
+    content = (
+      <MotionPage key="public-signed-out">
+        <SignedOutScreen />
+      </MotionPage>
+    )
   } else if (!authReady) {
     content = (
-      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+      <motion.div
+        key="auth-restoring"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground"
+      >
         Restoring your session…
-      </div>
+      </motion.div>
     )
   } else if (screenId === 'no-access' || session.roleId === 'unassigned') {
-    content = <NoAccessScreen />
-  } else if (!activeRole) {
-    content = <SignInScreen />
-  } else if (screenId === 'nothing-found') {
     content = (
-      <AppShell activeNav={activeRole.homeScreen}>
-        <NothingFoundScreen />
-      </AppShell>
+      <MotionPage key="public-no-access">
+        <NoAccessScreen />
+      </MotionPage>
+    )
+  } else if (!activeRole) {
+    content = (
+      <MotionPage key="public-sign-in-fallback">
+        <SignInScreen />
+      </MotionPage>
     )
   } else {
     const meta = ALL_SCREENS.find((s) => s.id === screenId)
     const entry = SCREEN_MAP[screenId]
     const allowed =
+      screenId !== 'nothing-found' &&
       meta &&
       entry &&
       (meta.role === 'any' ||
@@ -264,28 +321,45 @@ function RouterView() {
         (screenId === 'admin-regions' && activeRole.id === 'central') ||
         (screenId === 'admin-audit-log' && activeRole.id === 'central'))
 
-    if (!allowed) {
-      content = (
-        <AppShell activeNav={activeRole.homeScreen}>
-          <NothingFoundScreen />
+    const activeNav = allowed ? entry.nav : activeRole.homeScreen
+    const ScreenComp = allowed ? entry.comp : NothingFoundScreen
+    const innerKey = allowed ? routeKey : `${resetTick}-nothing-found`
+
+    content = (
+      <motion.div
+        key="app-shell"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2, ease: EASE_OUT }}
+      >
+        <AppShell activeNav={activeNav}>
+          <AnimatePresence mode="wait" initial={false}>
+            <MotionPage key={innerKey}>
+              <Suspense fallback={<ScreenLoading />}>
+                <ScreenComp />
+              </Suspense>
+            </MotionPage>
+          </AnimatePresence>
         </AppShell>
-      )
-    } else {
-      const ScreenComp = entry.comp
-      content = (
-        <AppShell activeNav={entry.nav}>
-          <Suspense fallback={<ScreenLoading />}>
-            <ScreenComp key={routeKey} />
-          </Suspense>
-        </AppShell>
-      )
-    }
+      </motion.div>
+    )
   }
 
   return (
     <>
-      {content}
-      {loginSplash && <LoginTransition splash={loginSplash} onDone={clearLoginSplash} />}
+      <AnimatePresence mode="wait" initial={false}>
+        {content}
+      </AnimatePresence>
+      <AnimatePresence>
+        {loginSplash && (
+          <LoginTransition
+            key={loginSplash.id}
+            splash={loginSplash}
+            onDone={clearLoginSplash}
+          />
+        )}
+      </AnimatePresence>
       {/* Toasts show at the top centre, just below the 56px sticky header: on phones they
           never cover the pinned "File it" bar, and on a desktop they never cover the
           checker's decision card or a batch's Send button at the bottom right (the
@@ -304,10 +378,12 @@ function RouterView() {
 
 export default function App() {
   return (
-    <TooltipProvider>
-      <StoreProvider>
-        <RouterView />
-      </StoreProvider>
-    </TooltipProvider>
+    <MotionConfig reducedMotion="user">
+      <TooltipProvider>
+        <StoreProvider>
+          <RouterView />
+        </StoreProvider>
+      </TooltipProvider>
+    </MotionConfig>
   )
 }

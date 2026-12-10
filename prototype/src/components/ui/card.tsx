@@ -1,15 +1,19 @@
 import * as React from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from 'cn'
+import { fadeUpVariants } from '../../lib/motion.ts'
 
 function Card({
   className,
   size = 'default',
   ...props
 }: React.ComponentProps<'div'> & { size?: 'default' | 'sm' }) {
+  const reduced = useReducedMotion()
   return (
-    <div
+    <motion.div
       data-slot="card"
       data-size={size}
+      variants={reduced ? undefined : fadeUpVariants}
       className={cn(
         // Spark's card, in the homepage's colours: 24px corners, 20px padding, flat. In light
         // mode a white card on the pale blue page with only a very faint shadow (Spark draws
@@ -17,7 +21,7 @@ function Card({
         'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-2xl bg-card py-(--card-spacing) text-sm text-card-foreground shadow-[0_8px_24px_rgb(0_0_0/0.05)] [--card-spacing:--spacing(5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 dark:shadow-none dark:ring-1 dark:ring-white/6 *:[img:first-child]:rounded-t-2xl *:[img:last-child]:rounded-b-2xl',
         className,
       )}
-      {...props}
+      {...(props as any)}
     />
   )
 }

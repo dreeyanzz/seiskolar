@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
+import { StaggerGroup } from '../components/MotionPrimitives.tsx'
 import {
   FilterChips,
   PageHeader,
@@ -117,8 +118,7 @@ export function CoordinatorHome() {
         }
       />
 
-      {/* .portal-stagger: the cards come in one after another (index.css, Portal motion). */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -133,7 +133,7 @@ export function CoordinatorHome() {
           icon={Clock}
         />
         <StatCard label="Documents not yet verified" value={unverified} icon={FileText} />
-      </div>
+      </StaggerGroup>
 
       {waitingRemittance && (
         <Card>
@@ -293,7 +293,7 @@ export function CoordinatorScholars() {
         description="Track each scholar's Periodic Report compliance and clearance for the current term"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Enrolled scholars"
           value={schoolScholars.length}
@@ -312,7 +312,7 @@ export function CoordinatorScholars() {
           hint="Needs filing or Regional review"
           icon={Clock}
         />
-      </div>
+      </StaggerGroup>
 
       <Card>
         <CardHeader className="space-y-3">
