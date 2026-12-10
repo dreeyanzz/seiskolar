@@ -231,13 +231,14 @@ export function Mark({
   kind,
   schoolId,
   schoolName,
+  logoUrl,
   primary = SCHOOL_PRIMARY_FALLBACK,
   accent = SCHOOL_ACCENT_FALLBACK,
 }) {
   if (kind === 'seiskolar') {
     return <SeiskolarLogo />
   }
-  const logoSrc = getSchoolLogo(schoolId || schoolName)
+  const logoSrc = logoUrl || getSchoolLogo(schoolId || schoolName)
   if (logoSrc) {
     return (
       <img

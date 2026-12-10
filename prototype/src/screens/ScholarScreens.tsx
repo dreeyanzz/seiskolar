@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Banknote,
@@ -441,9 +441,24 @@ export function ScholarRequirement() {
   const [fileError, setFileError] = useState('')
   const [attempted, setAttempted] = useState(false)
   const [openingFile, setOpeningFile] = useState(false)
+  const [storedPreviewUrl, setStoredPreviewUrl] = useState<string | null>(null)
   const [justFiled, setJustFiled] = useState(false)
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!filing?.storagePath) {
+      setStoredPreviewUrl(null)
+      return
+    }
+    getDocumentUrl(filing.storagePath).then((url) => {
+      if (active) setStoredPreviewUrl(url || null)
+    })
+    return () => {
+      active = false
+    }
+  }, [filing?.storagePath, getDocumentUrl])
   const term =
     data.terms.find((t: any) => t.schoolId === mySchoolId && t.name === filing.term) ||
     data.terms.find((t: any) => t.id === 'citu-2026-1') ||
@@ -730,7 +745,15 @@ export function ScholarRequirement() {
                   </CardHeader>
                   <CardContent>
                     <div className="max-h-56 overflow-hidden rounded-lg border bg-muted">
-                      <GradesDocument kind={filing.docKind} lines={lines} />
+                      {storedPreviewUrl ? (
+                        <img
+                          src={storedPreviewUrl}
+                          alt={filing.fileName}
+                          className="h-auto w-full object-contain"
+                        />
+                      ) : (
+                        <GradesDocument kind={filing.docKind} lines={lines} />
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -1231,16 +1254,24 @@ export function ScholarRequirement() {
                         </DialogTitle>
                       </DialogHeader>
                       <div className="overflow-hidden rounded-lg border bg-muted">
-                        <GradesDocument
-                          kind={
-                            selectedFile
-                              ? reqKey === 'grades'
-                                ? 'grades'
-                                : 'registration'
-                              : filing.docKind
-                          }
-                          lines={lines}
-                        />
+                        {!selectedFile && storedPreviewUrl ? (
+                          <img
+                            src={storedPreviewUrl}
+                            alt={filing.fileName}
+                            className="h-auto w-full object-contain"
+                          />
+                        ) : (
+                          <GradesDocument
+                            kind={
+                              selectedFile
+                                ? reqKey === 'grades'
+                                  ? 'grades'
+                                  : 'registration'
+                                : filing.docKind
+                            }
+                            lines={lines}
+                          />
+                        )}
                       </div>
                     </DialogContent>
                   </Dialog>
@@ -1249,16 +1280,24 @@ export function ScholarRequirement() {
             </CardHeader>
             <CardContent>
               <div className="overflow-hidden rounded-lg border bg-muted">
-                <GradesDocument
-                  kind={
-                    selectedFile
-                      ? reqKey === 'grades'
-                        ? 'grades'
-                        : 'registration'
-                      : filing.docKind
-                  }
-                  lines={lines}
-                />
+                {!selectedFile && storedPreviewUrl ? (
+                  <img
+                    src={storedPreviewUrl}
+                    alt={filing.fileName}
+                    className="h-auto w-full object-contain"
+                  />
+                ) : (
+                  <GradesDocument
+                    kind={
+                      selectedFile
+                        ? reqKey === 'grades'
+                          ? 'grades'
+                          : 'registration'
+                        : filing.docKind
+                    }
+                    lines={lines}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
@@ -1394,6 +1433,7 @@ export function ScholarStatus() {
     data.scholars.find(
       (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
     ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
   const {
     batchCurrent,
     beaInBatch,
@@ -1402,8 +1442,21 @@ export function ScholarStatus() {
     statusLabel: batchStatusLabel,
     steps: releaseSteps,
     tuitionSteps,
-  } = scholarRelease(data, myScholar?.id || 's-bea')
+  } = scholarRelease(data, myScholarId)
   const [tab, setTab] = useState('term')
+
+  // Earlier released batches from the database for this scholar (never hard-coded).
+  const earlierReleases = data.releaseBatches
+    .filter(
+      (b: any) =>
+        b.status === 'released' &&
+        (b.scholars || []).some((s: any) => s.id === myScholarId && !s.removed),
+    )
+    .map((b: any) => ({
+      batch: b,
+      entry: (b.scholars || []).find((s: any) => s.id === myScholarId && !s.removed),
+    }))
+  const latestRelease = earlierReleases[0] || null
 
   // The figures across the top of "This term", as the reel's Growth page leads with four.
   // Each one repeats what a card below says in full, so none is new information.
@@ -1424,7 +1477,7 @@ export function ScholarStatus() {
       <Tabs value={tab} onValueChange={setTab} className="gap-6">
         <PageTabsList aria-label="Which term">
           <PageTab value="term">This term</PageTab>
-          <PageTab value="earlier" count={1}>
+          <PageTab value="earlier" count={earlierReleases.length}>
             Earlier terms
           </PageTab>
         </PageTabsList>
@@ -1458,8 +1511,20 @@ export function ScholarStatus() {
             />
             <StatCard
               label="Last release"
-              value="14 Jul"
-              hint="2nd Semester, AY 2025–2026 · ₱50,000"
+              value={
+                latestRelease?.batch?.releasedDate
+                  ? latestRelease.batch.releasedDate
+                      .split(' ')
+                      .slice(0, 2)
+                      .map((p: string, i: number) => (i === 1 ? p.slice(0, 3) : p))
+                      .join(' ')
+                  : 'None yet'
+              }
+              hint={
+                latestRelease
+                  ? `${latestRelease.batch.term} · ${latestRelease.entry?.amount || ''}`
+                  : 'No released batches on record'
+              }
             />
           </div>
 
@@ -1560,56 +1625,44 @@ export function ScholarStatus() {
         </TabsContent>
 
         <TabsContent value="earlier" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle>Release for 2nd Semester, AY 2025–2026</CardTitle>
-                  <CardDescription>
-                    Monthly living allowance; Learning materials and connectivity
-                  </CardDescription>
-                </div>
-                <StatusBadge status="released" />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Released by Central Office on 14 July 2026. LandBank credits your account
-                after this; SEIskolar can't see that step.
-              </p>
-              <div className="card-flush overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Benefit</TableHead>
-                      <TableHead className="text-right">Requested</TableHead>
-                      <TableHead className="text-right">Released</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell>Monthly living allowance</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱40,000
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱40,000
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>Learning materials and connectivity</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱10,000
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱10,000
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          {earlierReleases.length === 0 ? (
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                No earlier releases recorded for your account yet.
+              </CardContent>
+            </Card>
+          ) : (
+            earlierReleases.map(({ batch: relBatch, entry }) => (
+              <Card key={relBatch.id}>
+                <CardHeader>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <CardTitle>Release for {relBatch.term}</CardTitle>
+                      <CardDescription>
+                        {(relBatch.benefits || []).join('; ')}
+                      </CardDescription>
+                    </div>
+                    <StatusBadge status="released" />
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Released by Central Office on {relBatch.releasedDate}. LandBank
+                    credits your account after this; SEIskolar can't see that step.
+                  </p>
+                  <div className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3 text-sm">
+                    <span className="font-medium">
+                      Batch <span className="font-mono">{relBatch.id}</span> ·{' '}
+                      {(relBatch.benefits || []).join(', ')}
+                    </span>
+                    <span className="font-display text-base font-semibold tabular-nums">
+                      {entry?.amount || '—'}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
         </TabsContent>
       </Tabs>
     </div>

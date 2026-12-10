@@ -49,6 +49,7 @@ function mapSchool(s: any) {
     oldestNotFiledDays: s.oldest_not_filed_days,
     primaryColor: s.primary_color || real?.primaryColor || '#16365c',
     accentColor: s.accent_color || real?.accentColor || '#f2b705',
+    logoUrl: s.logo_url || '',
     gradingLowest: s.grading_lowest || '1.00',
     gradingHighest: s.grading_highest || '5.00',
     higherIsBetter: Boolean(s.higher_is_better),
@@ -507,4 +508,32 @@ export async function getSubmissionSignedUrl(
     .createSignedUrl(storagePath, 3600)
   if (error) return null
   return data?.signedUrl || null
+}
+
+export async function uploadSchoolLogoFile({
+  schoolId,
+  file,
+}: {
+  schoolId: string
+  file: File
+}): Promise<string> {
+  if (!supabase) throw new Error('Supabase storage is not configured.')
+  const rawExt = (file.name.split('.').pop() || 'png').toLowerCase()
+  const ext = ['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(rawExt) ? rawExt : 'png'
+  const path = `${schoolId}-${Date.now()}.${ext}`
+  const { error } = await supabase.storage.from('school-logos').upload(path, file, {
+    upsert: true,
+    contentType: file.type || undefined,
+    cacheControl: '3600',
+  })
+  if (error) {
+    throw new Error(
+      friendlyError(
+        error,
+        'Logo upload failed. Check file size (max 5 MB) and format (PNG/JPG/WebP/SVG).',
+      ),
+    )
+  }
+  const { data } = supabase.storage.from('school-logos').getPublicUrl(path)
+  return data.publicUrl
 }

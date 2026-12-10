@@ -149,6 +149,7 @@ export function RegionalHome() {
                               kind="school"
                               schoolId={school.id}
                               schoolName={school.short}
+                              logoUrl={school.logoUrl}
                               primary={school.primaryColor}
                               accent={school.accentColor}
                             />
@@ -746,6 +747,21 @@ export function RegionalReview() {
   const [reason, setReason] = useState('')
   const [remarks, setRemarks] = useState('')
   const [err, setErr] = useState('')
+  const [storedPreviewUrl, setStoredPreviewUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!filing?.storagePath) {
+      setStoredPreviewUrl(null)
+      return
+    }
+    getDocumentUrl(filing.storagePath).then((url) => {
+      if (active) setStoredPreviewUrl(url || null)
+    })
+    return () => {
+      active = false
+    }
+  }, [filing?.storagePath, getDocumentUrl])
 
   const names = data.requirementNames[filing.requirementKey]
   const school = data.schools.find((s) => s.id === filing.schoolId)
@@ -948,11 +964,19 @@ export function RegionalReview() {
                       <DialogTitle>{filing.fileName}</DialogTitle>
                     </DialogHeader>
                     <div className="overflow-hidden rounded-lg border bg-muted">
-                      <GradesDocument
-                        kind={filing.docKind}
-                        scholarName={filing.scholarName}
-                        lines={filing.gradeLines}
-                      />
+                      {storedPreviewUrl ? (
+                        <img
+                          src={storedPreviewUrl}
+                          alt={filing.fileName}
+                          className="h-auto w-full object-contain"
+                        />
+                      ) : (
+                        <GradesDocument
+                          kind={filing.docKind}
+                          scholarName={filing.scholarName}
+                          lines={filing.gradeLines}
+                        />
+                      )}
                     </div>
                   </DialogContent>
                 </Dialog>
@@ -961,11 +985,19 @@ export function RegionalReview() {
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="overflow-hidden rounded-lg border bg-muted">
-              <GradesDocument
-                kind={filing.docKind}
-                scholarName={filing.scholarName}
-                lines={filing.gradeLines}
-              />
+              {storedPreviewUrl ? (
+                <img
+                  src={storedPreviewUrl}
+                  alt={filing.fileName}
+                  className="h-auto w-full object-contain"
+                />
+              ) : (
+                <GradesDocument
+                  kind={filing.docKind}
+                  scholarName={filing.scholarName}
+                  lines={filing.gradeLines}
+                />
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
               Opened through a signed link that lasts five minutes.

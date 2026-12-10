@@ -169,6 +169,7 @@ export function AppShell({
                   kind={activeRole.portal === 'school' ? 'school' : 'seiskolar'}
                   schoolId={citu.id}
                   schoolName={citu.short}
+                  logoUrl={citu.logoUrl}
                   primary={citu.primaryColor}
                   accent={citu.accentColor}
                 />

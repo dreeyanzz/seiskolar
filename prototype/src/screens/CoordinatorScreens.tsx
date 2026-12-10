@@ -63,15 +63,31 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 
 export function CoordinatorHome() {
-  const { data, navigate } = useStore()
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
-  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
+  const { data, navigate, activeRole } = useStore()
+  const schoolId = activeRole?.schoolId || 'citu'
+  const citu = data.schools.find((s) => s.id === schoolId) || data.schools[0]
+  const term =
+    data.terms.find((t) => t.schoolId === citu.id) ||
+    data.terms.find((t) => t.id === 'citu-2026-1') ||
+    data.terms[0]
 
-  const beaCleared = data.scholars.find((s) => s.id === 's-bea')?.cleared
-  const clearedCount = citu.clearedCount + (beaCleared ? 1 : 0)
-  const totalScholars = citu.scholarsCount
+  const schoolScholars = data.scholars.filter((s) => s.schoolId === citu.id)
+  const schoolFilings = data.filings.filter((f) => f.schoolId === citu.id)
+  const clearedCount = schoolScholars.filter((scholar) => {
+    const regFiling = schoolFilings.find(
+      (f) => f.scholarId === scholar.id && f.requirementKey === 'reg',
+    )
+    const gradesFiling = schoolFilings.find(
+      (f) => f.scholarId === scholar.id && f.requirementKey === 'grades',
+    )
+    const regState = regFiling?.state || (scholar.cleared ? 'verified' : 'not_started')
+    const gradesState =
+      gradesFiling?.state || (scholar.cleared ? 'verified' : 'not_started')
+    return regState === 'verified' && gradesState === 'verified'
+  }).length
+  const totalScholars = schoolScholars.length
   const outstanding = Math.max(0, totalScholars - clearedCount)
-  const unverified = Math.max(0, citu.notYetVerifiedCount - (beaCleared ? 1 : 0))
+  const unverified = schoolFilings.filter((f) => f.state !== 'verified').length
   const pct = totalScholars ? Math.round((clearedCount / totalScholars) * 100) : 0
 
   // The one thing waiting on the coordinator: a remittance to check against the school's
@@ -279,13 +295,9 @@ export function CoordinatorScholars() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
-          label="Listed profiles"
+          label="Enrolled scholars"
           value={schoolScholars.length}
-          hint={
-            school?.scholarsCount && school.scholarsCount > schoolScholars.length
-              ? `Sample of ${school.scholarsCount} enrolled at ${school.short}`
-              : `Enrolled at ${school?.short || 'this school'}`
-          }
+          hint={`Enrolled at ${school?.short || 'this school'}`}
           icon={Users}
         />
         <StatCard
@@ -1276,8 +1288,10 @@ export function CoordinatorRemittances() {
 }
 
 export function CoordinatorPortalSettings() {
-  const { data, savePortalSettings, showToast } = useStore()
+  const { data, savePortalSettings, uploadSchoolLogo, syncing, showToast } = useStore()
   const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const logoInputRef = useRef<HTMLInputElement>(null)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
 
   const [primaryColor, setPrimaryColor] = useState(citu.primaryColor)
   const [accentColor, setAccentColor] = useState(citu.accentColor)
@@ -1336,6 +1350,7 @@ export function CoordinatorPortalSettings() {
                     kind="school"
                     schoolId={citu.id}
                     schoolName={citu.short}
+                    logoUrl={citu.logoUrl}
                     primary={primaryColor}
                     accent={accentColor}
                   />
@@ -1343,19 +1358,32 @@ export function CoordinatorPortalSettings() {
                 <div>
                   <p className="text-sm font-medium">{citu.short} Crest</p>
                   <p className="text-xs text-muted-foreground">
-                    Live preview with the chosen colours
+                    PNG, JPG, WebP, or SVG · up to 5 MB
                   </p>
                 </div>
               </div>
+              <input
+                ref={logoInputRef}
+                type="file"
+                hidden
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  setUploadingLogo(true)
+                  await uploadSchoolLogo(citu.id, file)
+                  setUploadingLogo(false)
+                }}
+              />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  showToast('Sample school crest stays active in this prototype.', 'info')
-                }
+                disabled={uploadingLogo || syncing}
+                onClick={() => logoInputRef.current?.click()}
               >
-                Upload logo
+                {uploadingLogo ? 'Uploading…' : 'Upload logo'}
               </Button>
             </div>
 

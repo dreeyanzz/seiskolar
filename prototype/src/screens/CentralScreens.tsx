@@ -1919,6 +1919,7 @@ export function CentralThresholds() {
                                   kind="school"
                                   schoolId={s.id}
                                   schoolName={s.short}
+                                  logoUrl={s.logoUrl}
                                   primary={s.primaryColor}
                                   accent={s.accentColor}
                                 />

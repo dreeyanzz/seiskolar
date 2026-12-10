@@ -1402,6 +1402,7 @@ export function RegionalSchools() {
                               kind="school"
                               schoolId={s.id}
                               schoolName={s.name}
+                              logoUrl={s.logoUrl}
                               primary={s.primaryColor}
                               accent={s.accentColor}
                             />

@@ -20,6 +20,7 @@ import {
   logAudit,
   markProfileSignedIn,
   uploadSubmissionFile,
+  uploadSchoolLogoFile,
 } from '../lib/db.ts'
 
 const THEME_KEY = 'seiskolar-proto-theme-v1'
@@ -1070,6 +1071,65 @@ export function StoreProvider({ children }) {
       },
       successMsg: 'Saved. Scholars see these names and instructions.',
     })
+  }
+
+  const uploadSchoolLogo = async (schoolId, file) => {
+    if (!file) return { ok: false, error: 'Choose an image file first.' }
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+    const extOk = /\.(png|jpe?g|webp|svg)$/i.test(file.name)
+    if (!allowed.includes(file.type) && !extOk) {
+      const msg = 'Choose a PNG, JPG, WebP, or SVG logo.'
+      toast.error(msg)
+      return { ok: false, error: msg }
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = 'Logo exceeds 5 MB. Choose a smaller image.'
+      toast.error(msg)
+      return { ok: false, error: msg }
+    }
+
+    setSyncing(true)
+    try {
+      let nextLogoUrl = ''
+      if (supabase) {
+        nextLogoUrl = await uploadSchoolLogoFile({ schoolId, file })
+      } else {
+        nextLogoUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result || ''))
+          reader.onerror = () => reject(new Error('Could not read the chosen image.'))
+          reader.readAsDataURL(file)
+        })
+      }
+
+      return await runMutation({
+        optimistic: (prev) => ({
+          ...prev,
+          schools: prev.schools.map((s) =>
+            s.id === schoolId ? { ...s, logoUrl: nextLogoUrl } : s,
+          ),
+        }),
+        persist: () =>
+          supabase
+            .from('schools')
+            .update({ logo_url: nextLogoUrl, updated_at: new Date().toISOString() })
+            .eq('id', schoolId),
+        audit: {
+          action: 'SCHOOL_LOGO_UPDATED',
+          entityType: 'school',
+          entityId: schoolId,
+          summary: `Uploaded a new school logo for ${schoolId}`,
+          afterState: nextLogoUrl,
+        },
+        successMsg: 'School logo uploaded and saved.',
+      })
+    } catch (err) {
+      const msg = friendlyError(err, 'Could not upload the school logo.')
+      toast.error(msg)
+      return { ok: false, error: msg }
+    } finally {
+      setSyncing(false)
+    }
   }
 
   const savePortalSettings = async (schoolId, updates) => {
@@ -2466,6 +2526,7 @@ export function StoreProvider({ children }) {
         addTerm,
         saveRequirementNames,
         savePortalSettings,
+        uploadSchoolLogo,
         matchRemittance,
         disputeRemittance,
         creditRemittanceScholars,
