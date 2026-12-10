@@ -328,7 +328,11 @@ function BandHeading({
         <motion.p
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduced ? 0.16 : 0.42, delay: reduced ? 0 : 0.24, ease: EASE_OUT }}
+          transition={{
+            duration: reduced ? 0.16 : 0.42,
+            delay: reduced ? 0 : 0.24,
+            ease: EASE_OUT,
+          }}
           className="mt-2 text-sm text-white/85"
         >
           {lead}
@@ -1042,97 +1046,93 @@ function PublicLayout({
         fitViewport && 'portal-home--fit',
       )}
     >
-        <div className="portal-home__frame">
-          {isHome && <HomeProgressBar />}
+      <div className="portal-home__frame">
+        {isHome && <HomeProgressBar />}
 
-          <header
-            ref={headerRef}
-            className="portal-home__header"
-            data-scrolled={isHome && scrolled ? '' : undefined}
-          >
-            {isHome ? (
-              <a
-                className="portal-home__brand"
-                href="#/home"
-                aria-label="SEIskolar homepage"
-              >
-                <span className="portal-home__brand-tile">
-                  <SeiskolarLogo framed={false} className="size-8" />
-                </span>
-                <span>SEIskolar</span>
-              </a>
-            ) : (
-              <a
-                className="portal-home__back"
-                href="#/home"
-                aria-label="Back to homepage"
-              >
-                <ArrowLeft aria-hidden="true" />
-                <span>Back to homepage</span>
-              </a>
-            )}
+        <header
+          ref={headerRef}
+          className="portal-home__header"
+          data-scrolled={isHome && scrolled ? '' : undefined}
+        >
+          {isHome ? (
+            <a
+              className="portal-home__brand"
+              href="#/home"
+              aria-label="SEIskolar homepage"
+            >
+              <span className="portal-home__brand-tile">
+                <SeiskolarLogo framed={false} className="size-8" />
+              </span>
+              <span>SEIskolar</span>
+            </a>
+          ) : (
+            <a className="portal-home__back" href="#/home" aria-label="Back to homepage">
+              <ArrowLeft aria-hidden="true" />
+              <span>Back to homepage</span>
+            </a>
+          )}
 
-            {isHome && (
-              <LayoutGroup id="home-nav">
-                <nav aria-label="Homepage sections" className="portal-home__nav">
-                  {HOME_SECTIONS.map(({ id, label }) => {
-                    const isActive = activeSection === id
-                    return (
-                      <HomeSectionLink
-                        key={id}
-                        section={id}
-                        aria-current={isActive ? 'location' : undefined}
-                      >
-                        <span>{label}</span>
-                        {isActive && (
-                          <motion.span
-                            layoutId="home-nav-indicator"
-                            className="portal-home__nav-indicator"
-                            transition={SPRING_SNAPPY}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </HomeSectionLink>
-                    )
-                  })}
-                </nav>
-              </LayoutGroup>
-            )}
+          {isHome && (
+            <LayoutGroup id="home-nav">
+              <nav aria-label="Homepage sections" className="portal-home__nav">
+                {HOME_SECTIONS.map(({ id, label }) => {
+                  const isActive = activeSection === id
+                  return (
+                    <HomeSectionLink
+                      key={id}
+                      section={id}
+                      aria-current={isActive ? 'location' : undefined}
+                    >
+                      <span>{label}</span>
+                      {isActive && (
+                        <motion.span
+                          layoutId="home-nav-indicator"
+                          className="portal-home__nav-indicator"
+                          transition={SPRING_SNAPPY}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </HomeSectionLink>
+                  )
+                })}
+              </nav>
+            </LayoutGroup>
+          )}
 
-            <div className="portal-home__controls">
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label="Toggle theme"
-                aria-pressed={theme === 'dark'}
-                onClick={toggleTheme}
-                className="portal-home__theme"
-              >
-                {theme === 'dark' ? (
-                  <Sun className="size-4" />
-                ) : (
-                  <Moon className="size-4" />
-                )}
-              </Button>
-              {isHome && (
-                <motion.a
-                  className="portal-home__entry"
-                  href="#/sign-in"
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  transition={SPRING_SNAPPY}
-                >
-                  Sign in <ArrowRight aria-hidden="true" />
-                </motion.a>
+          <div className="portal-home__controls">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Toggle theme"
+              aria-pressed={theme === 'dark'}
+              onClick={toggleTheme}
+              className="portal-home__theme"
+            >
+              {theme === 'dark' ? (
+                <Sun className="size-4" />
+              ) : (
+                <Moon className="size-4" />
               )}
-            </div>
-          </header>
+            </Button>
+            {isHome && (
+              <motion.a
+                className="portal-home__entry"
+                href="#/sign-in"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                transition={SPRING_SNAPPY}
+              >
+                Sign in <ArrowRight aria-hidden="true" />
+              </motion.a>
+            )}
+          </div>
+        </header>
 
-          <main>{children}</main>
+        <main>{children}</main>
 
-          {isHome && <HomeFooter />}
-        </div>
+        {isHome && <HomeFooter />}
       </div>
+    </div>
   )
 }
 
@@ -1203,29 +1203,52 @@ let homeIntroPending =
 
 function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
   const reduced = useReducedMotion()
+  const [fading, setFading] = useState(false)
   const onLeaveRef = useRef(onLeave)
   const onDoneRef = useRef(onDone)
+  const doneCalledRef = useRef(false)
   onLeaveRef.current = onLeave
   onDoneRef.current = onDone
 
+  const finish = () => {
+    if (doneCalledRef.current) return
+    doneCalledRef.current = true
+    onDoneRef.current()
+  }
+
+  // Drive the fade-out from explicit state + a fallback timer rather than relying on
+  // Framer Motion's initial->animate mount transition: RouterView wraps pages in
+  // <AnimatePresence initial={false}>, which suppresses mount animations and previously
+  // prevented onAnimationComplete from firing (leaving the fixed overlay mounted and
+  // the landing page inert).
   useEffect(() => {
+    doneCalledRef.current = false
     const leaveDelay = reduced ? 1900 : 4000
-    const timer = window.setTimeout(() => onLeaveRef.current(), leaveDelay)
-    return () => window.clearTimeout(timer)
+    const fadeDuration = 700
+    const leaveTimer = window.setTimeout(() => {
+      setFading(true)
+      onLeaveRef.current()
+    }, leaveDelay)
+    const doneTimer = window.setTimeout(finish, leaveDelay + fadeDuration + 50)
+    return () => {
+      window.clearTimeout(leaveTimer)
+      window.clearTimeout(doneTimer)
+    }
   }, [reduced])
 
   return (
     <motion.div
       aria-hidden="true"
-      initial={{ opacity: 1 }}
-      animate={{ opacity: 0 }}
-      transition={{
-        delay: reduced ? 1.9 : 4.0,
-        duration: 0.7,
-        ease: 'easeOut',
+      initial={false}
+      animate={{ opacity: fading ? 0 : 1 }}
+      transition={{ duration: 0.7, ease: 'easeOut' }}
+      onAnimationComplete={() => {
+        if (fading) finish()
       }}
-      onAnimationComplete={() => onDoneRef.current()}
-      className="fixed inset-0 z-100 grid place-items-center bg-background px-6"
+      className={cn(
+        'fixed inset-0 z-100 grid place-items-center bg-background px-6',
+        fading && 'pointer-events-none',
+      )}
     >
       <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
         <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
@@ -1327,7 +1350,7 @@ export function HomepageScreen() {
       {phase !== 'done' && (
         <HomeIntro onLeave={() => setPhase('leaving')} onDone={() => setPhase('done')} />
       )}
-      <div ref={pageRef} inert={!ready} data-phase={phase}>
+      <div ref={pageRef} inert={phase === 'intro'} data-phase={phase}>
         <PublicLayout isHome activeSection={activeSection}>
           <section
             id="ledger-overview"
