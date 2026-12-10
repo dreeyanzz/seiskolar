@@ -238,7 +238,7 @@ export function Mark({
   if (kind === 'seiskolar') {
     return <SeiskolarLogo />
   }
-  const logoSrc = logoUrl || getSchoolLogo(schoolId || schoolName)
+  const logoSrc = logoUrl || getSchoolLogo(schoolId) || getSchoolLogo(schoolName)
   if (logoSrc) {
     return (
       <img

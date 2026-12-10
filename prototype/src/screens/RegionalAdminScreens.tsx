@@ -1618,37 +1618,46 @@ export function RegionalAccounts() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {visibleScholars.map((s) => (
-                        <TableRow key={s.id}>
-                          <TableCell className="font-medium">
-                            <div className="flex items-center gap-2.5">
-                              <span className="size-7 shrink-0">
-                                <Mark
-                                  kind="school"
-                                  schoolId={s.id}
-                                  schoolName={s.name}
-                                  primary={s.primaryColor}
-                                  accent={s.accentColor}
-                                />
-                              </span>
-                              <span>{s.name}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">
-                            {s.scholarNumber}
-                          </TableCell>
-                          <TableCell>{s.school}</TableCell>
-                          <TableCell className="font-mono text-xs">
-                            {s.awardYear}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge
-                              status={s.signedIn ? 'verified' : 'off'}
-                              label={s.signedIn ? 'Signed in' : 'Not signed in yet'}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {visibleScholars.map((s) => {
+                        const school = data.schools.find(
+                          (sch) =>
+                            sch.id === s.schoolId ||
+                            sch.short === s.school ||
+                            sch.name === s.school,
+                        )
+                        return (
+                          <TableRow key={s.id}>
+                            <TableCell className="font-medium">
+                              <div className="flex items-center gap-2.5">
+                                <span className="size-7 shrink-0">
+                                  <Mark
+                                    kind="school"
+                                    schoolId={school?.id || s.schoolId}
+                                    schoolName={school?.short || s.school}
+                                    logoUrl={school?.logoUrl}
+                                    primary={school?.primaryColor}
+                                    accent={school?.accentColor}
+                                  />
+                                </span>
+                                <span>{s.name}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {s.scholarNumber}
+                            </TableCell>
+                            <TableCell>{s.school}</TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {s.awardYear}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge
+                                status={s.signedIn ? 'verified' : 'off'}
+                                label={s.signedIn ? 'Signed in' : 'Not signed in yet'}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
                     </TableBody>
                   </Table>
                 </div>
