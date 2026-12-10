@@ -21,6 +21,7 @@ import {
 } from '../components/ui-helpers.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { Mark } from '../components/Icons.jsx'
+import { StaggerGroup } from '../components/MotionPrimitives.tsx'
 import { DEMO_TODAY_ISO, isoToLong, longToIso } from '../lib/dates.ts'
 import {
   computeBatchTotals,
@@ -137,7 +138,7 @@ export function CentralHome() {
         }
       />
 
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Scholars nationwide"
           value={totalScholars}
@@ -162,7 +163,7 @@ export function CentralHome() {
           hint={`${data.remittances.length} total remittances tracked`}
           icon={AlertTriangle}
         />
-      </div>
+      </StaggerGroup>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

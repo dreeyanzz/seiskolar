@@ -11,8 +11,16 @@
 // and document title back to the parent via postMessage, and switching between Phone and
 // Tablet resizes the same live iframe without reloading it.
 import React, { useEffect, useLayoutEffect, useState } from 'react'
+import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from 'framer-motion'
 import { Monitor, Smartphone, Tablet } from 'lucide-react'
 import { cn } from 'cn'
+import { SPRING_GENTLE, SPRING_PILL, SPRING_SNAPPY } from '../lib/motion.ts'
 
 type ViewportMode = 'phone' | 'tablet' | 'desktop'
 
@@ -74,42 +82,56 @@ function SwitcherButtons({
   onChange: (next: ViewportMode) => void
   compact?: boolean
 }) {
+  const reduced = useReducedMotion()
+  const pillId = compact ? 'viewport-pill-compact' : 'viewport-pill-float'
   return (
-    <div
-      role="group"
-      aria-label="Screen size"
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 p-1 shadow-lg backdrop-blur-md',
-        compact && 'shadow-xs',
-      )}
-    >
-      {PRESETS.map((preset) => {
-        const Icon = preset.icon
-        const active = mode === preset.id
-        return (
-          <button
-            key={preset.id}
-            type="button"
-            aria-pressed={active}
-            title={
-              preset.width
-                ? `${preset.label} (${preset.width} × ${preset.height}px)`
-                : `${preset.label} (full window)`
-            }
-            onClick={() => onChange(preset.id)}
-            className={cn(
-              'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              active
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{preset.label}</span>
-          </button>
-        )
-      })}
-    </div>
+    <LayoutGroup id={pillId}>
+      <div
+        role="group"
+        aria-label="Screen size"
+        className={cn(
+          'inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 p-1 shadow-lg backdrop-blur-md',
+          compact && 'shadow-xs',
+        )}
+      >
+        {PRESETS.map((preset) => {
+          const Icon = preset.icon
+          const active = mode === preset.id
+          return (
+            <motion.button
+              key={preset.id}
+              type="button"
+              aria-pressed={active}
+              whileTap={reduced ? undefined : { scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              title={
+                preset.width
+                  ? `${preset.label} (${preset.width} × ${preset.height}px)`
+                  : `${preset.label} (full window)`
+              }
+              onClick={() => onChange(preset.id)}
+              className={cn(
+                'relative isolate inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                active
+                  ? 'text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {active && (
+                <motion.span
+                  layoutId={pillId}
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-full bg-primary shadow-xs"
+                />
+              )}
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{preset.label}</span>
+            </motion.button>
+          )
+        })}
+      </div>
+    </LayoutGroup>
   )
 }
 
@@ -269,53 +291,68 @@ export function ViewportHost({ children }: { children: React.ReactNode }) {
 
   if (mode === 'desktop') {
     return (
-      <>
+      <MotionConfig reducedMotion="user">
         {children}
-        {!obscured && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3">
-            <div className="pointer-events-auto">
-              <SwitcherButtons mode={mode} onChange={handleModeChange} />
-            </div>
-          </div>
-        )}
-      </>
+        <AnimatePresence>
+          {!obscured && (
+            <motion.div
+              key="viewport-floating-switcher"
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3"
+            >
+              <div className="pointer-events-auto">
+                <SwitcherButtons mode={mode} onChange={handleModeChange} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MotionConfig>
     )
   }
 
   const preset = PRESETS.find((p) => p.id === mode) ?? PRESETS[0]
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-background text-foreground">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md">
-        <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-          SEIskolar · Screen size
-        </span>
-        <div className="mx-auto sm:mx-0">
-          <SwitcherButtons mode={mode} onChange={handleModeChange} compact />
-        </div>
-        <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-          {preset.width} × {preset.height}px
-        </span>
-      </header>
-      <main className="flex flex-1 items-start justify-center overflow-auto bg-muted/40 p-4 sm:p-6">
-        <div
-          className={cn(
-            'max-w-full shrink-0 overflow-hidden border border-border bg-background shadow-2xl transition-[width,height,border-radius] duration-300 ease-out',
-            mode === 'phone' ? 'rounded-[1.5rem]' : 'rounded-2xl',
-          )}
-          style={{
-            width: `${preset.width}px`,
-            height: `min(${preset.height}px, calc(100dvh - 5.5rem))`,
-            minHeight: '520px',
-          }}
-        >
-          <iframe
-            src={frameSrc}
-            title={`SEIskolar ${preset.label} preview (${preset.width} × ${preset.height})`}
-            className="h-full w-full border-0 bg-background"
-          />
-        </div>
-      </main>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="fixed inset-0 flex flex-col bg-background text-foreground">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md">
+          <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+            SEIskolar · Screen size
+          </span>
+          <div className="mx-auto sm:mx-0">
+            <SwitcherButtons mode={mode} onChange={handleModeChange} compact />
+          </div>
+          <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+            {preset.width} × {preset.height}px
+          </span>
+        </header>
+        <main className="flex flex-1 items-start justify-center overflow-auto bg-muted/40 p-4 sm:p-6">
+          <motion.div
+            layout
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_GENTLE}
+            className={cn(
+              'max-w-full shrink-0 overflow-hidden border border-border bg-background shadow-2xl',
+              mode === 'phone' ? 'rounded-[1.5rem]' : 'rounded-2xl',
+            )}
+            style={{
+              width: `${preset.width}px`,
+              height: `min(${preset.height}px, calc(100dvh - 5.5rem))`,
+              minHeight: '520px',
+            }}
+          >
+            <iframe
+              src={frameSrc}
+              title={`SEIskolar ${preset.label} preview (${preset.width} × ${preset.height})`}
+              className="h-full w-full border-0 bg-background"
+            />
+          </motion.div>
+        </main>
+      </div>
+    </MotionConfig>
   )
 }

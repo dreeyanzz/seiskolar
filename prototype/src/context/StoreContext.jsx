@@ -119,28 +119,8 @@ export function StoreProvider({ children }) {
   }, [theme])
 
   useEffect(() => {
-    const isPortal = (screen) =>
-      ALL_SCREENS.find((s) => s.id === screen)?.role !== 'public'
-    let current = parseHash().screen
     const onHashChange = () => {
-      const next = parseHash()
-      const root = document.documentElement
-      const animate =
-        document.startViewTransition &&
-        !root.dataset.themeSwitch &&
-        isPortal(current) &&
-        isPortal(next.screen) &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      current = next.screen
-      if (!animate) {
-        setRoute(next)
-        return
-      }
-      root.dataset.pageSwitch = ''
-      const transition = document.startViewTransition(() =>
-        flushSync(() => setRoute(next)),
-      )
-      transition.finished.finally(() => delete root.dataset.pageSwitch)
+      setRoute(parseHash())
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -503,13 +483,32 @@ export function StoreProvider({ children }) {
   }
 
   // ---- Scholar actions (including real Supabase Storage upload) ----
-  const submitFiling = async ({ filingId, fileName, fileSize, fileObj, gradeLines }) => {
-    const target = dataRef.current.filings.find((f) => f.id === filingId)
+  const submitFiling = async ({
+    filingId,
+    fileName,
+    fileSize,
+    fileObj,
+    gradeLines,
+    draft,
+  }) => {
+    const existing = dataRef.current.filings.find(
+      (f) =>
+        f.id === filingId ||
+        (draft &&
+          f.scholarId === draft.scholarId &&
+          f.term === draft.term &&
+          f.requirementKey === draft.requirementKey),
+    )
+    const isNew = !existing
+    const target = existing || draft
     if (!target) {
       toast.error('Filing record not found.')
       return { ok: false }
     }
-    const nextVer = target.versions.length + 1
+    const resolvedId = existing ? existing.id : filingId || target.id
+    const prevVersions = Array.isArray(target.versions) ? target.versions : []
+    const prevHistory = Array.isArray(target.history) ? target.history : []
+    const nextVer = prevVersions.length + 1
     const todayShort = formatNowShort()
     const nowStamp = formatNowStamp()
     const prevLabel =
@@ -526,7 +525,7 @@ export function StoreProvider({ children }) {
         storagePath = await uploadSubmissionFile({
           schoolId: target.schoolId,
           scholarId: target.scholarId,
-          filingId,
+          filingId: resolvedId,
           version: nextVer,
           file: fileObj,
         })
@@ -540,9 +539,9 @@ export function StoreProvider({ children }) {
     const nextFileName = fileName || target.fileName
     const nextFileSize = fileSize || target.fileSize
     const nextDocKind = target.requirementKey === 'grades' ? 'grades' : 'registration'
-    const nextGradeLines = gradeLines || target.gradeLines
+    const nextGradeLines = gradeLines || target.gradeLines || []
     const nextVersions = [
-      ...target.versions,
+      ...prevVersions,
       {
         version: nextVer,
         state: 'submitted',
@@ -552,59 +551,89 @@ export function StoreProvider({ children }) {
       },
     ]
     const nextHistory = [
-      ...target.history,
+      ...prevHistory,
       {
         when: nowStamp,
         who: `${target.scholarName} · Scholar`,
         what: `Filed version ${nextVer}`,
         stateChange: `${prevLabel} → Submitted`,
-        before: `State: ${target.state} · version: ${target.versions.length}`,
+        before: `State: ${target.state} · version: ${prevVersions.length}`,
         after: `State: submitted · version: ${nextVer} · file: ${nextFileName}`,
       },
     ]
 
+    const nextFiling = {
+      ...target,
+      id: resolvedId,
+      state: 'submitted',
+      claimedBy: '',
+      filedDate: todayShort,
+      fileName: nextFileName,
+      fileSize: nextFileSize,
+      storagePath,
+      docKind: nextDocKind,
+      gradeLines: nextGradeLines,
+      versions: nextVersions,
+      history: nextHistory,
+    }
+
     return runMutation({
       optimistic: (prev) => ({
         ...prev,
-        filings: prev.filings.map((f) =>
-          f.id === filingId
-            ? {
-                ...f,
-                state: 'submitted',
-                claimedBy: '',
-                filedDate: todayShort,
-                fileName: nextFileName,
-                fileSize: nextFileSize,
-                storagePath,
-                docKind: nextDocKind,
-                gradeLines: nextGradeLines,
-                versions: nextVersions,
-                history: nextHistory,
-              }
-            : f,
-        ),
+        filings: isNew
+          ? [...prev.filings, nextFiling]
+          : prev.filings.map((f) => (f.id === resolvedId ? nextFiling : f)),
       }),
       persist: () =>
-        supabase
-          .from('filings')
-          .update({
-            state: 'submitted',
-            claimed_by: '',
-            filed_date: todayShort,
-            file_name: nextFileName,
-            file_size: nextFileSize,
-            storage_path: storagePath,
-            doc_kind: nextDocKind,
-            grade_lines: nextGradeLines,
-            versions: nextVersions,
-            history: nextHistory,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', filingId),
+        isNew
+          ? supabase.from('filings').insert({
+              id: resolvedId,
+              scholar_id: nextFiling.scholarId,
+              scholar_name: nextFiling.scholarName,
+              scholar_number: nextFiling.scholarNumber,
+              school_id: nextFiling.schoolId,
+              school_name: nextFiling.schoolName,
+              term: nextFiling.term,
+              requirement_key: nextFiling.requirementKey,
+              mandatory: Boolean(nextFiling.mandatory),
+              state: 'submitted',
+              claimed_by: '',
+              filed_date: todayShort,
+              verified_date: '',
+              deadline_label: nextFiling.deadlineLabel || '',
+              cleared: false,
+              doc_kind: nextDocKind,
+              file_name: nextFileName,
+              file_size: nextFileSize,
+              storage_path: storagePath,
+              return_reason: '',
+              return_remarks: '',
+              return_date: '',
+              return_date_short: '',
+              grade_lines: nextGradeLines,
+              versions: nextVersions,
+              history: nextHistory,
+            })
+          : supabase
+              .from('filings')
+              .update({
+                state: 'submitted',
+                claimed_by: '',
+                filed_date: todayShort,
+                file_name: nextFileName,
+                file_size: nextFileSize,
+                storage_path: storagePath,
+                doc_kind: nextDocKind,
+                grade_lines: nextGradeLines,
+                versions: nextVersions,
+                history: nextHistory,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', resolvedId),
       audit: {
         action: 'FILING_SUBMITTED',
         entityType: 'filing',
-        entityId: filingId,
+        entityId: resolvedId,
         summary: `${target.scholarName} filed v${nextVer} (${nextFileName})`,
         beforeState: `state: ${target.state}`,
         afterState: `state: submitted · v${nextVer}`,
@@ -1770,6 +1799,49 @@ export function StoreProvider({ children }) {
     const password = form.password || SEED_PASSWORD
     const scholarId = `s-${Date.now()}`
 
+    const activeTerm =
+      dataRef.current.terms.find(
+        (t) =>
+          t.schoolId === schoolId &&
+          (t.checklist?.reg?.enabled || t.checklist?.grades?.enabled),
+      ) || dataRef.current.terms.find((t) => t.schoolId === schoolId)
+
+    const initialFilings = activeTerm
+      ? ['reg', 'grades']
+          .filter((reqKey) => {
+            const cfg = activeTerm.checklist?.[reqKey]
+            return !cfg || cfg.enabled
+          })
+          .map((reqKey) => ({
+            id: `f-${scholarId}-${activeTerm.id}-${reqKey}`,
+            scholarId,
+            scholarName: form.name,
+            scholarNumber: form.scholarNumber,
+            schoolId,
+            schoolName: schoolShort,
+            term: activeTerm.name,
+            requirementKey: reqKey,
+            mandatory: activeTerm.checklist?.[reqKey]?.mandatory ?? true,
+            state: 'not_started',
+            claimedBy: '',
+            filedDate: '',
+            verifiedDate: '',
+            deadlineLabel: activeTerm.deadlineShort || activeTerm.deadline || '',
+            cleared: false,
+            docKind: reqKey === 'grades' ? 'grades' : 'registration',
+            fileName: '',
+            fileSize: '',
+            storagePath: '',
+            returnReason: '',
+            returnRemarks: '',
+            returnDate: '',
+            returnDateShort: '',
+            gradeLines: [],
+            versions: [],
+            history: [],
+          }))
+      : []
+
     setSyncing(true)
     try {
       let profileId = null
@@ -1806,6 +1878,42 @@ export function StoreProvider({ children }) {
         })
         if (insErr) throw insErr
 
+        if (initialFilings.length > 0) {
+          const { error: filingsErr } = await supabase.from('filings').insert(
+            initialFilings.map((f) => ({
+              id: f.id,
+              scholar_id: f.scholarId,
+              scholar_name: f.scholarName,
+              scholar_number: f.scholarNumber,
+              school_id: f.schoolId,
+              school_name: f.schoolName,
+              term: f.term,
+              requirement_key: f.requirementKey,
+              mandatory: f.mandatory,
+              state: f.state,
+              claimed_by: '',
+              filed_date: '',
+              verified_date: '',
+              deadline_label: f.deadlineLabel,
+              cleared: false,
+              doc_kind: f.docKind,
+              file_name: '',
+              file_size: '',
+              storage_path: '',
+              return_reason: '',
+              return_remarks: '',
+              return_date: '',
+              return_date_short: '',
+              grade_lines: [],
+              versions: [],
+              history: [],
+            })),
+          )
+          if (filingsErr) {
+            console.warn('[filings] failed to seed initial filings:', filingsErr.message)
+          }
+        }
+
         await logAudit({
           actorId: session.userId,
           actorName: activeRole?.who || 'Regional Office',
@@ -1839,6 +1947,7 @@ export function StoreProvider({ children }) {
           },
           ...prev.scholars,
         ],
+        filings: [...prev.filings, ...initialFilings],
       }))
       toast.success(
         `Account created for ${form.name}. They can sign in now with password ${password}.`,

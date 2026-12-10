@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { Mark } from '../components/Icons.jsx'
+import { StaggerGroup } from '../components/MotionPrimitives.tsx'
 import { RETURN_REASONS } from '../data/initialState.js'
 import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
@@ -89,8 +90,7 @@ export function RegionalHome() {
         }
       />
 
-      {/* .portal-stagger: the cards come in one after another (index.css, Portal motion). */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Scholars this term" value={totalScholars} icon={Users} />
         <StatCard
           label="Cleared"
@@ -103,7 +103,7 @@ export function RegionalHome() {
           value={activeQueueCount}
           icon={Inbox}
         />
-      </div>
+      </StaggerGroup>
 
       <Card>
         <CardHeader>

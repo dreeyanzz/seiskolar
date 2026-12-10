@@ -21,13 +21,15 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   AnimatePresence,
   LayoutGroup,
-  MotionConfig,
   motion,
+  useReducedMotion,
   useScroll,
   useSpring,
 } from 'framer-motion'
 import { cn } from 'cn'
+import { AnimatedContainer } from '../components/MotionPrimitives.tsx'
 import {
+  EASE_OUT,
   SPRING_GENTLE,
   SPRING_SNAPPY,
   VIEWPORT_ONCE,
@@ -225,6 +227,7 @@ function PublicFrame({
 }) {
   const { theme } = useStore()
   const wide = useWideScreen()
+  const reduced = useReducedMotion()
   const showMedia = media && wide
   const chosen = theme === 'dark' ? '#2a64a8' : SEISKOLAR_NAVY
   const fill = readableBrandText(chosen).color
@@ -240,9 +243,12 @@ function PublicFrame({
         )}
         style={{ '--pf-fill': fill } as React.CSSProperties}
       >
-        <div
+        <motion.div
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0.16 : 0.48, ease: EASE_OUT }}
           className={cn(
-            'pf-rise flex w-full flex-col items-center gap-5',
+            'flex w-full flex-col items-center gap-5',
             showMedia
               ? 'max-w-[72rem] lg:grid lg:max-h-full lg:grid-cols-[30rem_minmax(0,1fr)] lg:items-stretch lg:gap-8'
               : 'max-w-[30rem]',
@@ -250,7 +256,7 @@ function PublicFrame({
         >
           {children}
           {showMedia && <AuthMotionPanel />}
-        </div>
+        </motion.div>
       </div>
     </PublicLayout>
   )
@@ -263,8 +269,9 @@ const CARD =
   'w-full overflow-hidden rounded-[1.35rem] border bg-card text-card-foreground shadow-[0_0.7rem_2rem_rgb(5_48_104/0.19)] dark:shadow-[0_1rem_2.5rem_rgb(0_0_0/0.45)]'
 
 // A heading's words, each rising into place from behind its own lower edge, one after
-// another (pf-word in index.css).
+// another using Framer Motion staggered transforms.
 function RiseWords({ text }: { text: string }) {
+  const reduced = useReducedMotion()
   return (
     <>
       <span className="sr-only">{text}</span>
@@ -272,8 +279,19 @@ function RiseWords({ text }: { text: string }) {
         {text.split(' ').map((word, i) => (
           <React.Fragment key={i}>
             {i > 0 && ' '}
-            <span className="pf-word">
-              <span style={{ '--i': i } as React.CSSProperties}>{word}</span>
+            <span className="inline-block overflow-clip align-top [overflow-clip-margin:0.1em]">
+              <motion.span
+                className="inline-block"
+                initial={reduced ? { opacity: 0 } : { y: '115%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                transition={{
+                  duration: reduced ? 0.16 : 0.55,
+                  delay: reduced ? 0 : 0.12 + i * 0.065,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+              >
+                {word}
+              </motion.span>
             </span>
           </React.Fragment>
         ))}
@@ -292,6 +310,7 @@ function BandHeading({
   lead?: React.ReactNode
   centered?: boolean
 }) {
+  const reduced = useReducedMotion()
   return (
     <div className={cn('relative px-6 pt-6 pb-5 sm:px-8', centered && 'text-center')}>
       <div className={cn('mb-3 flex items-center gap-2.5', centered && 'justify-center')}>
@@ -305,7 +324,16 @@ function BandHeading({
       <h1 className="text-[2rem] leading-[1.1] font-bold tracking-[-0.03em]">
         <RiseWords text={title} />
       </h1>
-      {lead && <p className="pf-lead mt-2 text-sm text-white/85">{lead}</p>}
+      {lead && (
+        <motion.p
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0.16 : 0.42, delay: reduced ? 0 : 0.24, ease: EASE_OUT }}
+          className="mt-2 text-sm text-white/85"
+        >
+          {lead}
+        </motion.p>
+      )}
     </div>
   )
 }
@@ -494,16 +522,23 @@ export function SignInScreen() {
                 </button>
               </div>
               <div className="flex h-5 items-center" aria-live="polite">
-                {errorMsg && (
-                  <p
-                    id="signin-error"
-                    role="alert"
-                    className="flex items-center gap-1.5 text-xs font-medium text-destructive"
-                  >
-                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{errorMsg}</span>
-                  </p>
-                )}
+                <AnimatePresence mode="wait">
+                  {errorMsg && (
+                    <motion.p
+                      key={errorMsg}
+                      id="signin-error"
+                      role="alert"
+                      initial={{ opacity: 0, x: -6 }}
+                      animate={{ opacity: 1, x: [0, -3, 3, -1, 0] }}
+                      exit={{ opacity: 0, y: -2 }}
+                      transition={{ duration: 0.28, ease: EASE_OUT }}
+                      className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+                    >
+                      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{errorMsg}</span>
+                    </motion.p>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
@@ -570,13 +605,21 @@ export function SignInScreen() {
                       Preview error
                     </button>
                   </div>
-                  <ul className="grid grid-cols-2 gap-2">
+                  <motion.ul
+                    variants={staggerContainerVariants}
+                    initial="hidden"
+                    animate="visible"
+                    className="grid grid-cols-2 gap-2"
+                  >
                     {quickAccounts.map((a) => (
-                      <li key={a.label}>
-                        <button
+                      <motion.li key={a.label} variants={fadeUpVariants}>
+                        <motion.button
                           type="button"
                           onClick={a.signIn}
-                          className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
+                          whileHover={{ y: -1 }}
+                          whileTap={{ scale: 0.98 }}
+                          transition={SPRING_SNAPPY}
+                          className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
                         >
                           <span className="min-w-0 leading-tight">
                             <span className="block truncate text-xs font-semibold text-foreground">
@@ -590,10 +633,10 @@ export function SignInScreen() {
                             className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
                             aria-hidden="true"
                           />
-                        </button>
-                      </li>
+                        </motion.button>
+                      </motion.li>
                     ))}
-                  </ul>
+                  </motion.ul>
                 </div>
               </motion.div>
             )}
@@ -630,7 +673,12 @@ export function SignedOutScreen() {
               className="mx-auto h-1 w-40 overflow-hidden rounded-full bg-border"
               aria-hidden="true"
             >
-              <div className="pf-signedout-bar h-full rounded-full bg-primary" />
+              <motion.div
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 1.5, ease: 'linear' }}
+                className="h-full origin-left rounded-full bg-primary"
+              />
             </div>
             <p className="text-xs font-medium text-muted-foreground">
               Returning to sign in…
@@ -987,14 +1035,13 @@ function PublicLayout({
   }, [isHome])
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div
-        className={cn(
-          'portal-home',
-          !isHome && 'portal-home--signin',
-          fitViewport && 'portal-home--fit',
-        )}
-      >
+    <div
+      className={cn(
+        'portal-home',
+        !isHome && 'portal-home--signin',
+        fitViewport && 'portal-home--fit',
+      )}
+    >
         <div className="portal-home__frame">
           {isHome && <HomeProgressBar />}
 
@@ -1086,7 +1133,6 @@ function PublicLayout({
           {isHome && <HomeFooter />}
         </div>
       </div>
-    </MotionConfig>
   )
 }
 
@@ -1156,16 +1202,30 @@ let homeIntroPending =
   !new URLSearchParams(window.location.search).has('viewport-frame')
 
 function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
+  const reduced = useReducedMotion()
+  const onLeaveRef = useRef(onLeave)
+  const onDoneRef = useRef(onDone)
+  onLeaveRef.current = onLeave
+  onDoneRef.current = onDone
+
+  useEffect(() => {
+    const leaveDelay = reduced ? 1900 : 4000
+    const timer = window.setTimeout(() => onLeaveRef.current(), leaveDelay)
+    return () => window.clearTimeout(timer)
+  }, [reduced])
+
   return (
-    <div
+    <motion.div
       aria-hidden="true"
-      className="pf-intro fixed inset-0 z-100 grid place-items-center bg-background px-6"
-      onAnimationStart={(e) => {
-        if (e.target === e.currentTarget) onLeave()
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 0 }}
+      transition={{
+        delay: reduced ? 1.9 : 4.0,
+        duration: 0.7,
+        ease: 'easeOut',
       }}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) onDone()
-      }}
+      onAnimationComplete={() => onDoneRef.current()}
+      className="fixed inset-0 z-100 grid place-items-center bg-background px-6"
     >
       <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
         <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
@@ -1178,7 +1238,7 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
           For DOST-SEI undergraduate scholars
         </p>
       </div>
-    </div>
+    </motion.div>
   )
 }
 
@@ -1570,7 +1630,7 @@ export function HomepageScreen() {
 export function NothingFoundScreen() {
   const { activeRole, navigate } = useStore()
   return (
-    <div className="mx-auto max-w-lg py-10">
+    <AnimatedContainer animation="scaleIn" className="mx-auto max-w-lg py-10">
       <Card>
         <CardHeader className="space-y-2">
           <div className="flex size-10 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
@@ -1594,6 +1654,6 @@ export function NothingFoundScreen() {
           </Button>
         </CardFooter>
       </Card>
-    </div>
+    </AnimatedContainer>
   )
 }

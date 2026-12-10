@@ -1,5 +1,11 @@
 import React from 'react'
 import {
+  LayoutGroup,
+  animate,
+  motion,
+  useReducedMotion,
+} from 'framer-motion'
+import {
   ArrowRight,
   CheckCircle2,
   Circle,
@@ -18,6 +24,14 @@ import { cn } from 'cn'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  SPRING_BOUNCY,
+  SPRING_PILL,
+  SPRING_SNAPPY,
+  fadeUpVariants,
+  listContainerVariants,
+  listItemVariants,
+} from '../lib/motion.ts'
 
 // Every status the prototype shows, as a small drawn icon plus a word in the status's
 // colour: no tinted pill and no dot, which the team found generic (8 December 2026). The
@@ -68,12 +82,17 @@ export function StatusBadge({
   label?: React.ReactNode
   className?: string
 }) {
+  const reduced = useReducedMotion()
   const meta = STATUS_MAP[status] || STATUS_MAP.off
   const IconComp = meta.icon
   return (
-    <span
+    <motion.span
+      key={status}
       data-slot="status"
       data-status={status}
+      initial={reduced ? false : { opacity: 0.7, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={SPRING_BOUNCY}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 text-xs leading-none font-semibold whitespace-nowrap',
         TONES[meta.tone],
@@ -82,7 +101,7 @@ export function StatusBadge({
     >
       <IconComp className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
       {label || meta.label}
-    </span>
+    </motion.span>
   )
 }
 
@@ -108,8 +127,14 @@ export function PageHeader({
   actions?: React.ReactNode
   badge?: React.ReactNode
 }) {
+  const reduced = useReducedMotion()
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <motion.div
+      variants={reduced ? undefined : fadeUpVariants}
+      initial={reduced ? false : 'hidden'}
+      animate="visible"
+      className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+    >
       <div className="min-w-0 space-y-2">
         {eyebrow && <div className="text-sm text-muted-foreground">{eyebrow}</div>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -129,7 +154,7 @@ export function PageHeader({
           {actions}
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }
 
@@ -201,37 +226,51 @@ export function FilterChips<T extends string>({
   options: { value: T; label: React.ReactNode; count?: number }[]
   className?: string
 }) {
+  const groupId = React.useId()
+  const reduced = useReducedMotion()
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn('flex flex-wrap gap-2', className)}
-    >
-      {options.map((o) => {
-        const on = o.value === value
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors touch:min-h-11',
-              on
-                ? 'bg-foreground text-background'
-                : 'bg-card text-muted-foreground ring-1 ring-border ring-inset hover:bg-muted hover:text-foreground',
-            )}
-          >
-            {o.label}
-            {o.count !== undefined && (
-              <span className={cn('tabular-nums', on ? 'opacity-75' : 'opacity-80')}>
-                {o.count}
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
+    <LayoutGroup id={groupId}>
+      <div
+        role="group"
+        aria-label={label}
+        className={cn('flex flex-wrap gap-2', className)}
+      >
+        {options.map((o) => {
+          const on = o.value === value
+          return (
+            <motion.button
+              key={o.value}
+              type="button"
+              aria-pressed={on}
+              whileTap={reduced ? undefined : { scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                'relative isolate inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors touch:min-h-11',
+                on
+                  ? 'text-background'
+                  : 'bg-card text-muted-foreground ring-1 ring-border ring-inset hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {on && (
+                <motion.span
+                  layoutId={`${groupId}-active`}
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-foreground"
+                />
+              )}
+              {o.label}
+              {o.count !== undefined && (
+                <span className={cn('tabular-nums', on ? 'opacity-75' : 'opacity-80')}>
+                  {o.count}
+                </span>
+              )}
+            </motion.button>
+          )
+        })}
+      </div>
+    </LayoutGroup>
   )
 }
 
@@ -284,28 +323,27 @@ export function SearchField({
 const COUNTABLE = /^(₱?)(\d{1,3}(?:,\d{3})*|\d+)(%| of \d+)?$/
 
 export function CountUp({ value }: { value: React.ReactNode }) {
+  const reduced = useReducedMotion()
   const text = typeof value === 'number' ? String(value) : value
   const match = typeof text === 'string' ? COUNTABLE.exec(text) : null
   const target = match ? Number(match[2].replace(/,/g, '')) : 0
   const [shown, setShown] = React.useState<number | null>(null)
 
   React.useEffect(() => {
-    if (!match || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let frame = 0
-    const start = performance.now()
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / 900)
-      // Exponential ease-out: quick at first, settling on the figure.
-      const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t)
-      setShown(Math.round(target * eased))
-      if (t < 1) frame = requestAnimationFrame(tick)
+    if (!match || reduced) {
+      setShown(null)
+      return
     }
     setShown(0)
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-    // Count again only when the figure itself changes.
+    const controls = animate(0, target, {
+      duration: 0.85,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (latest) => setShown(Math.round(latest)),
+    })
+    return () => controls.stop()
+    // Count again only when the figure itself or reduced-motion setting changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, typeof text === 'string' ? text : ''])
+  }, [target, typeof text === 'string' ? text : '', reduced])
 
   if (!match || shown === null) return <>{value}</>
   const digits = match[2].includes(',') ? shown.toLocaleString('en-US') : String(shown)
@@ -341,42 +379,50 @@ export function StatCard({
   icon?: React.ComponentType<{ className?: string }>
   chip?: React.ReactNode
 }) {
+  const reduced = useReducedMotion()
   return (
-    <Card className="py-0 transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-16px_rgb(0_0_0/0.18)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-      <CardContent className="relative flex h-full flex-col gap-1 p-5 sm:p-6">
-        <div
-          className={cn('flex items-start justify-between gap-3', IconComp && 'pr-14')}
-        >
-          <p className="font-heading text-[0.9375rem] font-light text-muted-foreground">
-            {label}
-          </p>
-          {!IconComp && chip}
-        </div>
-        {IconComp && (
-          <span
-            aria-hidden="true"
-            className="absolute top-5 right-5 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground sm:top-6 sm:right-6"
+    <motion.div
+      variants={reduced ? undefined : fadeUpVariants}
+      whileHover={reduced ? undefined : { y: -3 }}
+      transition={SPRING_SNAPPY}
+      className="group/stat h-full"
+    >
+      <Card className="h-full py-0 transition-shadow duration-300 ease-out group-hover/stat:shadow-[0_16px_32px_-16px_rgb(0_0_0/0.18)]">
+        <CardContent className="relative flex h-full flex-col gap-1 p-5 sm:p-6">
+          <div
+            className={cn('flex items-start justify-between gap-3', IconComp && 'pr-14')}
           >
-            <IconComp className="size-5" />
-          </span>
-        )}
-        {/* A number or a short date takes the large size; a figure in words ("Documents
-            outstanding") takes a smaller one, so it stays on one or two lines in a
-            quarter-width card. mt-1 keeps the label and figure one group. With an icon,
-            the figure keeps clear of it as the label does (pr-14): under a one-line label
-            the figure sits level with the icon square, and a figure in words ran under it. */}
-        <p
-          className={cn(
-            'mt-1 font-display leading-tight font-extrabold tracking-[-0.03em] tabular-nums',
-            typeof value === 'string' && value.length > 12 ? 'text-xl' : 'text-[1.75rem]',
-            IconComp && 'pr-14',
+            <p className="font-heading text-[0.9375rem] font-light text-muted-foreground">
+              {label}
+            </p>
+            {!IconComp && chip}
+          </div>
+          {IconComp && (
+            <span
+              aria-hidden="true"
+              className="absolute top-5 right-5 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground transition-transform duration-200 group-hover/stat:scale-105 motion-reduce:transition-none sm:top-6 sm:right-6"
+            >
+              <IconComp className="size-5" />
+            </span>
           )}
-        >
-          <CountUp value={value} />
-        </p>
-        {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-      </CardContent>
-    </Card>
+          {/* A number or a short date takes the large size; a figure in words ("Documents
+              outstanding") takes a smaller one, so it stays on one or two lines in a
+              quarter-width card. mt-1 keeps the label and figure one group. With an icon,
+              the figure keeps clear of it as the label does (pr-14): under a one-line label
+              the figure sits level with the icon square, and a figure in words ran under it. */}
+          <p
+            className={cn(
+              'mt-1 font-display leading-tight font-extrabold tracking-[-0.03em] tabular-nums',
+              typeof value === 'string' && value.length > 12 ? 'text-xl' : 'text-[1.75rem]',
+              IconComp && 'pr-14',
+            )}
+          >
+            <CountUp value={value} />
+          </p>
+          {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+        </CardContent>
+      </Card>
+    </motion.div>
   )
 }
 
@@ -422,6 +468,7 @@ export function FeatureCard({
   media?: React.ReactNode
   className?: string
 }) {
+  const reduced = useReducedMotion()
   const toneClass =
     tone === 'warning'
       ? 'bg-amber-700 text-white dark:bg-amber-800'
@@ -430,7 +477,8 @@ export function FeatureCard({
         : 'bg-primary text-white'
 
   return (
-    <section
+    <motion.section
+      variants={reduced ? undefined : fadeUpVariants}
       className={cn(
         'relative isolate flex flex-col gap-3 overflow-hidden rounded-2xl p-6 shadow-[0_8px_24px_rgb(0_0_0/0.08)] sm:p-7',
         toneClass,
@@ -457,9 +505,12 @@ export function FeatureCard({
         {media && <div className="shrink-0">{media}</div>}
       </div>
       {action && (
-        <button
+        <motion.button
           type="button"
           onClick={action.onClick}
+          whileHover={reduced ? undefined : { scale: 1.02 }}
+          whileTap={reduced ? undefined : { scale: 0.98 }}
+          transition={SPRING_SNAPPY}
           className="group/action mt-auto inline-flex w-fit items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-2 text-left text-sm font-semibold text-white transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none touch:min-h-11"
         >
           {action.label}
@@ -467,9 +518,9 @@ export function FeatureCard({
             className="size-4 transition-transform group-hover/action:translate-x-0.5 motion-reduce:transition-none"
             aria-hidden="true"
           />
-        </button>
+        </motion.button>
       )}
-    </section>
+    </motion.section>
   )
 }
 
@@ -480,13 +531,24 @@ export function FeatureCard({
 const STEP_STATE_WORDS = { done: 'Done: ', now: 'Current step: ', todo: 'To come: ' }
 
 export function StepTimeline({ steps }) {
+  const reduced = useReducedMotion()
   return (
-    <ol className="relative space-y-5 border-l border-border pl-6">
+    <motion.ol
+      variants={reduced ? undefined : listContainerVariants}
+      initial={reduced ? false : 'hidden'}
+      animate="visible"
+      className="relative space-y-5 border-l border-border pl-6"
+    >
       {steps.map((step, idx) => {
         const isDone = step.status === 'done'
         const isNow = step.status === 'now'
         return (
-          <li key={idx} className="relative" aria-current={isNow ? 'step' : undefined}>
+          <motion.li
+            key={idx}
+            variants={reduced ? undefined : listItemVariants}
+            className="relative"
+            aria-current={isNow ? 'step' : undefined}
+          >
             <span
               aria-hidden="true"
               className={cn(
@@ -501,7 +563,18 @@ export function StepTimeline({ steps }) {
               {isDone ? (
                 <CheckCircle2 className="size-4 fill-emerald-500/15" />
               ) : isNow ? (
-                <span className="flex size-4 items-center justify-center rounded-full border-2 border-primary-text bg-primary-text/15">
+                <span className="relative flex size-4 items-center justify-center rounded-full border-2 border-primary-text bg-primary-text/15">
+                  {!reduced && (
+                    <motion.span
+                      className="absolute inset-0 rounded-full border border-primary-text"
+                      animate={{ scale: [1, 1.65], opacity: [0.6, 0] }}
+                      transition={{
+                        duration: 1.8,
+                        repeat: Infinity,
+                        ease: 'easeOut',
+                      }}
+                    />
+                  )}
                   <span className="size-1.5 rounded-full bg-primary-text" />
                 </span>
               ) : (
@@ -524,10 +597,10 @@ export function StepTimeline({ steps }) {
               {step.title}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{step.when}</p>
-          </li>
+          </motion.li>
         )
       })}
-    </ol>
+    </motion.ol>
   )
 }
 

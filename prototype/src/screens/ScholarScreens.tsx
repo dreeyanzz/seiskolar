@@ -24,6 +24,7 @@ import { cn } from 'cn'
 import { useStore } from '../context/StoreContext.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { GradesDocument } from '../components/GradesDocument.jsx'
+import { StaggerGroup } from '../components/MotionPrimitives.tsx'
 import {
   Breadcrumbs,
   FeatureCard,
@@ -87,6 +88,50 @@ function isDeadlineUrgent(daysLeftText?: string): boolean {
   return match ? Number(match[1]) <= 3 : false
 }
 
+function buildDraftFiling({
+  scholar,
+  school,
+  term,
+  reqKey,
+}: {
+  scholar: any
+  school: any
+  term: any
+  reqKey: 'reg' | 'grades'
+}) {
+  const scholarId = scholar?.id || 's-new'
+  const termId = term?.id || 'term'
+  return {
+    id: `f-${scholarId}-${termId}-${reqKey}`,
+    scholarId,
+    scholarName: scholar?.name || 'Scholar',
+    scholarNumber: scholar?.scholarNumber || '',
+    schoolId: scholar?.schoolId || school?.id || 'citu',
+    schoolName: school?.short || scholar?.school || 'CIT-U',
+    term: term?.name || '1st Semester, AY 2026–2027',
+    requirementKey: reqKey,
+    mandatory: term?.checklist?.[reqKey]?.mandatory ?? true,
+    state: 'not_started',
+    claimedBy: '',
+    filedDate: '',
+    verifiedDate: '',
+    deadlineLabel: term?.deadlineShort || term?.deadline || '',
+    cleared: false,
+    docKind: reqKey === 'grades' ? 'grades' : 'registration',
+    fileName: '',
+    fileSize: '',
+    storagePath: '',
+    returnReason: '',
+    returnRemarks: '',
+    returnDate: '',
+    returnDateShort: '',
+    gradeLines: [],
+    versions: [],
+    history: [],
+    _draft: true,
+  }
+}
+
 export function ScholarDashboard() {
   const { data, navigate, activeRole, session } = useStore()
   const myScholar =
@@ -95,49 +140,74 @@ export function ScholarDashboard() {
     ) || data.scholars.find((s: any) => s.id === 's-bea')
   const myScholarId = myScholar?.id || 's-bea'
   const mySchoolId = myScholar?.schoolId || 'citu'
+  const mySchool = data.schools.find((s: any) => s.id === mySchoolId) || data.schools[0]
   const release = scholarRelease(data, myScholarId)
 
   const schoolTerms = data.terms.filter(
     (t: any) =>
       t.schoolId === mySchoolId &&
-      (t.id === 'citu-2026-1' ||
+      (t.checklist?.reg?.enabled ||
+        t.checklist?.grades?.enabled ||
+        t.id === 'citu-2026-1' ||
         t.id === 'citu-2025-2' ||
         data.filings.some((f: any) => f.scholarId === myScholarId && f.term === t.name)),
   )
   const [selectedTermId, setSelectedTermId] = useState(
     () =>
-      schoolTerms.find((t: any) => t.id === 'citu-2026-1')?.id ||
+      schoolTerms.find(
+        (t: any) => t.checklist?.reg?.enabled || t.checklist?.grades?.enabled,
+      )?.id ||
       schoolTerms[0]?.id ||
-      'citu-2026-1',
+      '',
   )
   const term =
     schoolTerms.find((t: any) => t.id === selectedTermId) ||
-    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    schoolTerms[0] ||
+    data.terms.find((t: any) => t.schoolId === mySchoolId) ||
     data.terms[0]
 
-  const beaFilings = data.filings.filter(
+  const existingFilings = data.filings.filter(
     (f: any) => f.scholarId === myScholarId && (!term || f.term === term.name),
   )
   const regReq = data.requirementNames.reg
   const gradesReq = data.requirementNames.grades
 
-  const enabledItems = beaFilings.filter((f) => {
-    const cfg = term?.checklist?.[f.requirementKey]
-    return !cfg || cfg.enabled
-  })
+  // Ensure every enabled requirement for this term appears on the scholar's dashboard,
+  // even for newly created scholar accounts that have no persisted filing rows yet.
+  const enabledItems = (['reg', 'grades'] as const)
+    .filter((reqKey) => {
+      const cfg = term?.checklist?.[reqKey]
+      return !cfg || cfg.enabled
+    })
+    .map(
+      (reqKey) =>
+        existingFilings.find((f: any) => f.requirementKey === reqKey) ||
+        buildDraftFiling({ scholar: myScholar, school: mySchool, term, reqKey }),
+    )
   const mandatoryItems = enabledItems.filter(
     (f) => term?.checklist?.[f.requirementKey]?.mandatory ?? f.mandatory,
   )
   const verifiedCount = mandatoryItems.filter((f) => f.state === 'verified').length
   const returnedFiling = enabledItems.find((f) => f.state === 'returned')
+  const notStartedFiling = mandatoryItems.find((f) => f.state === 'not_started')
   const allCleared = mandatoryItems.length > 0 && verifiedCount === mandatoryItems.length
   const returnedName = returnedFiling
     ? data.requirementNames[returnedFiling.requirementKey]?.schoolName
+    : ''
+  const notStartedName = notStartedFiling
+    ? data.requirementNames[notStartedFiling.requirementKey]?.schoolName
     : ''
   const fixReturned = returnedFiling
     ? () =>
         navigate('scholar-requirement', {
           req: returnedFiling.requirementKey,
+          term: term?.name,
+        })
+    : undefined
+  const startFiling = notStartedFiling
+    ? () =>
+        navigate('scholar-requirement', {
+          req: notStartedFiling.requirementKey,
           term: term?.name,
         })
     : undefined
@@ -158,9 +228,8 @@ export function ScholarDashboard() {
   const firstName = (activeRole?.who || 'Bea Santiago').split(' ')[0]
 
   // The dark feature card says what the term's deadline means for the scholar now, in the
-  // words of the notice it replaced: everything cleared, something came back, or filings
-  // waiting for DOST-VII. Shown only when the term has a deadline, as the notice was. Its
-  // buttons moved to the page's header, as the reel puts them, so it carries none.
+  // words of the notice it replaced: everything cleared, something came back, not filed
+  // yet, or filings waiting for DOST-VII. Shown only when the term has a deadline.
   const feature = !term?.deadline
     ? null
     : allCleared
@@ -175,11 +244,17 @@ export function ScholarDashboard() {
             title: `Your ${returnedName} came back for correction`,
             body: `Documents not cleared by ${term.deadline} are checked with a later batch.`,
           }
-        : {
-            tag: 'Waiting',
-            title: 'Your filings are waiting for DOST-VII to check',
-            body: `Documents not cleared by ${term.deadline} are checked with a later batch.`,
-          }
+        : notStartedFiling
+          ? {
+              tag: 'Action needed',
+              title: `Upload your ${notStartedName} to get started`,
+              body: `File all mandatory documents by ${term.deadline} so DOST-VII can verify them for this term's release batch.`,
+            }
+          : {
+              tag: 'Waiting',
+              title: 'Your filings are waiting for DOST-VII to check',
+              body: `Documents not cleared by ${term.deadline} are checked with a later batch.`,
+            }
 
   // The deadline's day and month, for its statistic card ("30 Sep" from "30 Sep · 10 days
   // left"), and the days left under it.
@@ -212,7 +287,7 @@ export function ScholarDashboard() {
       {/* Primary row: the checklist beside the actionable feature card. When a document
           came back, the feature card wears amber, previews the returned copy, and acts
           as the single primary call to action. */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
+      <StaggerGroup className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         {feature && (
           <FeatureCard
             className="lg:col-start-3 lg:row-start-1"
@@ -224,7 +299,9 @@ export function ScholarDashboard() {
             action={
               fixReturned
                 ? { label: `Fix and refile ${returnedName}`, onClick: fixReturned }
-                : undefined
+                : startFiling
+                  ? { label: `Upload ${notStartedName}`, onClick: startFiling }
+                  : undefined
             }
             media={
               returnedFiling ? (
@@ -312,7 +389,7 @@ export function ScholarDashboard() {
             )}
           </CardContent>
         </Card>
-      </div>
+      </StaggerGroup>
 
       {/* One compact progress line replaces four repetitive stat cards: document
           clearance progress, deadline urgency, and stipend state in one calm strip. */}
@@ -407,8 +484,22 @@ export function ScholarRequirement() {
     ) || data.scholars.find((s: any) => s.id === 's-bea')
   const myScholarId = myScholar?.id || 's-bea'
   const mySchoolId = myScholar?.schoolId || 'citu'
+  const citu = data.schools.find((s: any) => s.id === mySchoolId) || data.schools[0]
   const requestedTerm = route.params.term
-  const filing =
+  const activeSchoolTerm =
+    (requestedTerm &&
+      data.terms.find(
+        (t: any) => t.schoolId === mySchoolId && t.name === requestedTerm,
+      )) ||
+    data.terms.find(
+      (t: any) =>
+        t.schoolId === mySchoolId &&
+        (t.checklist?.reg?.enabled || t.checklist?.grades?.enabled),
+    ) ||
+    data.terms.find((t: any) => t.schoolId === mySchoolId) ||
+    data.terms[0]
+
+  const existingFiling =
     (requestedTerm &&
       data.filings.find(
         (f: any) =>
@@ -416,26 +507,40 @@ export function ScholarRequirement() {
           f.requirementKey === reqKey &&
           f.term === requestedTerm,
       )) ||
-    data.filings.find(
-      (f: any) =>
-        f.scholarId === myScholarId &&
-        f.requirementKey === reqKey &&
-        f.term === '1st Semester, AY 2026–2027',
-    ) ||
+    (activeSchoolTerm &&
+      data.filings.find(
+        (f: any) =>
+          f.scholarId === myScholarId &&
+          f.requirementKey === reqKey &&
+          f.term === activeSchoolTerm.name,
+      )) ||
     data.filings.find(
       (f: any) => f.scholarId === myScholarId && f.requirementKey === reqKey,
-    ) ||
-    data.filings.find((f: any) => f.requirementKey === reqKey) ||
-    data.filings[1]
-  const names = data.requirementNames[reqKey]
-  const citu = data.schools.find((s: any) => s.id === mySchoolId) || data.schools[0]
+    )
 
-  const [lines, setLines] = useState(() => filing.gradeLines.map((l: any) => ({ ...l })))
+  const filing =
+    existingFiling ||
+    buildDraftFiling({
+      scholar: myScholar,
+      school: citu,
+      term: activeSchoolTerm,
+      reqKey,
+    })
+  const names = data.requirementNames[reqKey]
+
+  const initialLines = useMemo(() => {
+    const existing = Array.isArray(filing.gradeLines) ? filing.gradeLines : []
+    if (existing.length > 0) return existing.map((l: any) => ({ ...l }))
+    return reqKey === 'grades' ? [{ code: '', units: '', grade: '' }] : []
+  }, [filing.id, filing.gradeLines, reqKey])
+
+  const [lines, setLines] = useState(() => initialLines.map((l: any) => ({ ...l })))
   const [selectedFile, setSelectedFile] = useState<{
     name: string
     sizeLabel: string
     fileObj?: File
   } | null>(null)
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [formError, setFormError] = useState('')
   const [fileError, setFileError] = useState('')
@@ -445,6 +550,17 @@ export function ScholarRequirement() {
   const [justFiled, setJustFiled] = useState(false)
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const file = selectedFile?.fileObj
+    if (!file || !file.type.startsWith('image/')) {
+      setLocalPreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setLocalPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [selectedFile])
 
   useEffect(() => {
     let active = true
@@ -461,12 +577,12 @@ export function ScholarRequirement() {
   }, [filing?.storagePath, getDocumentUrl])
   const term =
     data.terms.find((t: any) => t.schoolId === mySchoolId && t.name === filing.term) ||
-    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    activeSchoolTerm ||
     data.terms[0]
 
   const isDirty =
     Boolean(selectedFile) ||
-    JSON.stringify(lines) !== JSON.stringify(filing.gradeLines || [])
+    JSON.stringify(lines) !== JSON.stringify(initialLines)
 
   const lowest = parseFloat(citu.gradingLowest) || 1.0
   const highest = parseFloat(citu.gradingHighest) || 5.0
@@ -578,13 +694,13 @@ export function ScholarRequirement() {
       return
     }
     if (reqKey === 'grades') {
-      const hasInvalid = computed.evaluated.some(
-        (l) => !l.code.trim() || !l.validUnits || !l.validGrade,
-      )
+      const hasInvalid =
+        computed.evaluated.length === 0 ||
+        computed.evaluated.some((l) => !l.code.trim() || !l.validUnits || !l.validGrade)
       if (hasInvalid) {
         setAttempted(true)
         setFormError(
-          `Fix the subject lines marked in red: each needs a subject code, units between 0 and 15, and a grade within CIT-U's ${citu.gradingLowest} to ${citu.gradingHighest} scale.`,
+          `Fix the subject lines marked in red: each needs a subject code, units between 0 and 15, and a grade within ${citu.short}'s ${citu.gradingLowest} to ${citu.gradingHighest} scale.`,
         )
         focusFirstInvalid()
         return
@@ -592,12 +708,14 @@ export function ScholarRequirement() {
     }
     setFormError('')
     setAttempted(false)
+    const { _draft, ...cleanDraft } = filing as any
     const res = await submitFiling({
       filingId: filing.id,
       fileName: selectedFile.name,
       fileSize: selectedFile.sizeLabel,
       fileObj: selectedFile.fileObj,
-      gradeLines: lines,
+      gradeLines: reqKey === 'grades' ? lines : [],
+      draft: _draft ? cleanDraft : undefined,
     })
     if (res?.ok !== false) {
       setSelectedFile(null)
@@ -646,7 +764,7 @@ export function ScholarRequirement() {
       {/* The reel's row of figures under the title: when it is due, how many copies are on
           record, and (for grades) the weighted average as it stands, which follows the
           grade lines below as they are typed. */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-3 lg:gap-6">
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:gap-6">
         <StatCard
           label="Due"
           value={
@@ -686,7 +804,7 @@ export function ScholarRequirement() {
             hint={`DOST calls it the ${names.dostName}`}
           />
         )}
-      </div>
+      </StaggerGroup>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
@@ -1112,7 +1230,7 @@ export function ScholarRequirement() {
                                 ? 'This average meets it.'
                                 : 'This average is below it.'
                           }`
-                        : 'DOST-SEI Central Office has not set the minimum average for CIT-U yet.'}
+                        : `DOST-SEI Central Office has not set the minimum average for ${citu.short} yet.`}
                     </p>
                   </div>
                   <div className="text-right">
@@ -1254,12 +1372,22 @@ export function ScholarRequirement() {
                         </DialogTitle>
                       </DialogHeader>
                       <div className="overflow-hidden rounded-lg border bg-muted">
-                        {!selectedFile && storedPreviewUrl ? (
+                        {localPreviewUrl ? (
+                          <img
+                            src={localPreviewUrl}
+                            alt={selectedFile?.name || 'Selected file'}
+                            className="h-auto w-full object-contain"
+                          />
+                        ) : !selectedFile && storedPreviewUrl ? (
                           <img
                             src={storedPreviewUrl}
                             alt={filing.fileName}
                             className="h-auto w-full object-contain"
                           />
+                        ) : !selectedFile && filing.state === 'not_started' ? (
+                          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                            Choose a file to preview it here.
+                          </p>
                         ) : (
                           <GradesDocument
                             kind={
@@ -1280,12 +1408,22 @@ export function ScholarRequirement() {
             </CardHeader>
             <CardContent>
               <div className="overflow-hidden rounded-lg border bg-muted">
-                {!selectedFile && storedPreviewUrl ? (
+                {localPreviewUrl ? (
+                  <img
+                    src={localPreviewUrl}
+                    alt={selectedFile?.name || 'Selected file'}
+                    className="h-auto w-full object-contain"
+                  />
+                ) : !selectedFile && storedPreviewUrl ? (
                   <img
                     src={storedPreviewUrl}
                     alt={filing.fileName}
                     className="h-auto w-full object-contain"
                   />
+                ) : !selectedFile && filing.state === 'not_started' ? (
+                  <p className="px-4 py-10 text-center text-xs text-muted-foreground">
+                    Choose a file to preview it here.
+                  </p>
                 ) : (
                   <GradesDocument
                     kind={
@@ -1483,7 +1621,7 @@ export function ScholarStatus() {
         </PageTabsList>
 
         <TabsContent value="term" className="space-y-6">
-          <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
+          <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
             <StatCard
               label="Your stipend"
               value={batchStatusLabel}
@@ -1526,11 +1664,11 @@ export function ScholarStatus() {
                   : 'No released batches on record'
               }
             />
-          </div>
+          </StaggerGroup>
 
           {/* The reel's wide card beside a narrower one: the release, step by step, then
               tuition and the benefits in the side column. */}
-          <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
+          <StaggerGroup className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1621,7 +1759,7 @@ export function ScholarStatus() {
                 </CardContent>
               </Card>
             </div>
-          </div>
+          </StaggerGroup>
         </TabsContent>
 
         <TabsContent value="earlier" className="space-y-6">

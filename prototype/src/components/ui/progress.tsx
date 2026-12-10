@@ -1,12 +1,16 @@
 import * as React from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from 'cn'
 import { Progress as ProgressPrimitive } from 'radix-ui'
+import { SPRING_GENTLE } from '../../lib/motion.ts'
 
 function Progress({
   className,
   value,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+  const reduced = useReducedMotion()
+  const clamped = Math.max(0, Math.min(100, value || 0))
   return (
     // value goes to the Root too, so the bar reports aria-valuenow; without it Radix marks
     // the bar indeterminate and a screen reader hears no number.
@@ -19,11 +23,14 @@ function Progress({
       )}
       {...props}
     >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary-text transition-transform"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-      />
+      <ProgressPrimitive.Indicator asChild data-slot="progress-indicator">
+        <motion.div
+          className="size-full flex-1 bg-primary-text"
+          initial={false}
+          animate={{ x: `-${100 - clamped}%` }}
+          transition={reduced ? { duration: 0 } : SPRING_GENTLE}
+        />
+      </ProgressPrimitive.Indicator>
     </ProgressPrimitive.Root>
   )
 }
