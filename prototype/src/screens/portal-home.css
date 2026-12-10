@@ -5,7 +5,6 @@
   --home-ink: #102f50;
   --home-muted: #44627f;
   --home-accent: #085fb5;
-  --home-network-icon: #70a2cb;
   --home-line: #d4e2ef;
   --home-panel: rgb(239 247 255 / 94%);
   --home-field: rgb(255 255 255 / 76%);
@@ -71,7 +70,7 @@
   font-variant-numeric: lining-nums;
 }
 
-.portal-home :is(.portal-home__brand, .portal-home__count, .portal-home__emph) {
+.portal-home :is(.portal-home__brand, .portal-home__emph) {
   font-family: var(--home-font-display);
 }
 
@@ -81,7 +80,6 @@
   --home-ink: #e3efff;
   --home-muted: #afc4dc;
   --home-accent: #9bd0ff;
-  --home-network-icon: #78a7d5;
   --home-line: #304862;
   --home-panel: rgb(16 37 62 / 95%);
   --home-field: #10233b;
@@ -148,24 +146,6 @@
   place-items: center;
   border-radius: 0.65rem;
   background: #fdfdfd;
-}
-
-.portal-home__brand-crop {
-  position: relative;
-  width: 1.65rem;
-  aspect-ratio: 1;
-  overflow: hidden;
-}
-
-/* Frame the supplied mark above the DOST lettering in the source image. */
-.portal-home__brand-crop img {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 328%;
-  max-width: none;
-  height: auto;
-  transform: translate(-50%, -45.8%);
 }
 
 .portal-home__nav {
@@ -275,7 +255,7 @@
   min-height: calc(100svh - var(--home-header-h, 4rem));
   flex-direction: column;
   align-items: center;
-  padding: clamp(1.5rem, 3.5vw, 2.5rem) var(--home-gutter) clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.5rem, 3.5vw, 2.5rem) var(--home-gutter) clamp(4rem, 5vw, 4.75rem);
   text-align: center;
   color: #f7fbff;
 }
@@ -291,6 +271,20 @@
 .portal-home__hero-main {
   margin-block: auto;
   padding-block: clamp(1.5rem, 4vw, 3rem);
+}
+
+.portal-home__gov-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid rgb(219 238 255 / 35%);
+  border-radius: 999px;
+  background: rgb(6 26 52 / 42%);
+  color: #e6f4ff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 .portal-home__hero-foot {
@@ -468,21 +462,14 @@
   height: 1rem;
 }
 
-.portal-home__workflow,
-.portal-home__network {
-  margin-inline: var(--home-inline);
-}
-
-.portal-home :is(#ledger-overview, #workflow-steps, #dost-network) {
-  scroll-margin-top: 1.25rem;
-}
-
 .portal-home__workflow {
   display: grid;
   grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
   align-items: start;
   gap: clamp(2rem, 7vw, 6rem);
-  padding-block: 1.75rem clamp(3rem, 6.5vw, 6rem);
+  margin-inline: var(--home-inline);
+  padding-block: clamp(3rem, 6.5vw, 5.5rem);
+  border-top: 1px solid var(--home-line);
 }
 
 .portal-home__workflow-intro {
@@ -495,7 +482,7 @@
   line-height: 1.035;
 }
 
-.portal-home :is(.portal-home__workflow p, .portal-home__network-heading p) {
+.portal-home .portal-home__workflow p {
   color: var(--home-muted);
   font-size: 0.9375rem;
   line-height: 1.55;
@@ -540,50 +527,6 @@
   font-weight: 700;
   letter-spacing: -0.015em;
   text-wrap: pretty;
-}
-
-.portal-home__network {
-  padding-block: 1.7rem clamp(2.75rem, 6vw, 5rem);
-  border-top: 1px solid var(--home-line);
-}
-
-.portal-home__network-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.35rem 1rem;
-  margin-bottom: clamp(1.5rem, 3vw, 2.5rem);
-}
-
-.portal-home__network h2 {
-  font-size: clamp(1.55rem, 2.5vw, 2.1rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.portal-home__network ul {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 1.25rem 0.65rem;
-  text-align: center;
-}
-
-.portal-home__network li svg {
-  width: 2rem;
-  height: 2rem;
-  margin: 0 auto 0.35rem;
-  color: var(--home-network-icon);
-}
-
-.portal-home__network li p {
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-
-.portal-home__network li span {
-  color: var(--home-muted);
-  font-size: 0.75rem;
 }
 
 /* The sign-in, signed-out and account-not-ready screens (PublicFrame in PublicScreens.tsx)
@@ -926,10 +869,6 @@
     display: none;
   }
 
-  .portal-home__network ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .portal-home__workflow {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.7rem;
@@ -946,7 +885,7 @@
   }
 
   .portal-home__hero {
-    padding-block: 1.25rem 1.25rem;
+    padding-block: 1.25rem 4rem;
   }
 
   .portal-home__hero h1 {
@@ -955,10 +894,6 @@
 
   .portal-home__intro {
     max-width: 35ch;
-  }
-
-  .portal-home__workflow {
-    padding-top: 0.75rem;
   }
 }
 
@@ -1005,19 +940,11 @@
    comes into view and takes it off once the block has fully left, so every reveal plays
    again on the next pass; --d staggers blocks that show together. With reduced
    motion, blocks only fade in, and figures and lines show at once. */
-@property --home-n {
-  syntax: '<integer>';
-  inherits: false;
-  initial-value: 0;
-}
-
 .portal-home {
-  --home-count: #0b6fdc;
   --home-amber: #b45309;
 }
 
 .dark .portal-home {
-  --home-count: #7cc4ff;
   --home-amber: #fbbf24;
 }
 
@@ -1040,11 +967,11 @@
 /* ---- Reveal ---- */
 
 /* Framer Motion owns entrance opacity/translate; CSS transitions handle arrow nudges. */
-.portal-home :is(.portal-home__entry, .portal-home__group-cta) svg {
+.portal-home .portal-home__entry svg {
   transition: translate 0.2s ease;
 }
 
-.portal-home :is(.portal-home__entry, .portal-home__group-cta):hover svg {
+.portal-home .portal-home__entry:hover svg {
   translate: 3px 0;
 }
 
@@ -1057,7 +984,6 @@
 }
 
 .portal-home__workflow-list li::before,
-.portal-home__people li::before,
 .portal-home__limits li::before {
   position: absolute;
   top: -1px;
@@ -1071,23 +997,25 @@
   transition: scale 0.55s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--d, 0) * 60ms + 0.05s);
 }
 
-:is(.portal-home__workflow-list, .portal-home__people, .portal-home__limits)
-  li[data-shown]::before {
+:is(.portal-home__workflow-list, .portal-home__limits) li[data-shown]::before {
   scale: 1 1;
 }
 
 /* An icon changes colour on hover (see Hover, further down). */
-:is(.portal-home__workflow-icon, .portal-home__change-icon, .portal-home__person-icon) {
+:is(.portal-home__workflow-icon, .portal-home__prep-icon) {
   transition:
     background-color 0.2s ease,
     color 0.2s ease;
 }
 
-/* ---- Newer sections: shared layout ---- */
+/* ---- Sections: shared layout ---- */
+
+.portal-home__prep-section {
+  margin-inline: var(--home-inline);
+  padding-block: clamp(3rem, 6.5vw, 5.5rem);
+}
 
 .portal-home__status,
-.portal-home__why,
-.portal-home__people-section,
 .portal-home__limits {
   margin-inline: var(--home-inline);
   padding-block: clamp(3rem, 6.5vw, 5.5rem);
@@ -1117,16 +1045,14 @@
   line-height: 1.55;
 }
 
-.portal-home
-  :is(.portal-home__status-notes, .portal-home__changes, .portal-home__people)
-  h3 {
-  margin-bottom: 0.3rem;
+.portal-home :is(.portal-home__status-notes, .portal-home__prep) h3 {
+  margin-bottom: 0.35rem;
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.015em;
 }
 
-:is(.portal-home__change-icon, .portal-home__person-icon) {
+.portal-home__prep-icon {
   display: grid;
   width: 2.5rem;
   height: 2.5rem;
@@ -1137,7 +1063,7 @@
   color: var(--home-accent);
 }
 
-:is(.portal-home__change-icon, .portal-home__person-icon) svg {
+.portal-home__prep-icon svg {
   width: 1.15rem;
   height: 1.15rem;
 }
@@ -1304,191 +1230,54 @@
   background: var(--home-panel);
 }
 
-/* ---- What SEIskolar replaces ---- */
+/* ---- Before you sign in ---- */
 
-.portal-home__changes {
+.portal-home__prep {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
-.portal-home__changes li {
+.portal-home__prep li {
+  display: flex;
+  flex-direction: column;
   padding: 1.35rem 1.4rem 1.5rem;
   border: 1px solid var(--home-line);
   border-radius: 1rem;
   background: var(--home-panel);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
-.portal-home__changes p {
+.portal-home__prep p {
+  color: var(--home-muted);
   font-size: 0.9375rem;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
-.portal-home__changes p span {
-  display: block;
-  margin: 1rem 0 0.25rem;
-  font-size: 0.6875rem;
-  font-weight: 650;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.portal-home__before {
-  color: var(--home-muted);
-}
-
-.portal-home__now span {
-  color: var(--home-accent);
-}
-
-/* The old way is struck through by a line drawn across it, line after line. The
-   "gradient" is one solid colour: it only paints the line, so that the line can grow. */
-.portal-home__before s {
-  background: linear-gradient(currentColor, currentColor) 0 60% / 0 1px no-repeat;
-  text-decoration: none;
-  transition: background-size 0.55s cubic-bezier(0.65, 0, 0.35, 1)
-    calc(var(--d, 0) * 60ms + 0.15s);
-}
-
-[data-shown] .portal-home__before s {
-  background-size: 100% 1px;
-}
-
-/* ---- Roles (grouped by portal) ---- */
-
-.portal-home__portal-groups {
-  display: grid;
-  gap: clamp(1.5rem, 3vw, 2.25rem);
-}
-
-.portal-home__portal-group {
-  padding: clamp(1.25rem, 2.5vw, 1.75rem);
-  border: 1px solid var(--home-line);
-  border-radius: 1rem;
-  background: var(--home-panel);
-}
-
-.portal-home__portal-group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
-.portal-home__portal-group-head h3 {
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.portal-home__portal-group-head p {
-  margin-top: 0.15rem;
-  color: var(--home-muted);
-  font-size: 0.875rem;
-}
-
-.portal-home__group-cta {
+.portal-home__prep-link {
   display: inline-flex;
-  min-height: 2.75rem;
   align-items: center;
-  gap: 0.4rem;
-  padding-inline: 1rem;
-  border-radius: 999px;
-  background: var(--home-action);
-  color: var(--home-action-ink);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  white-space: nowrap;
+  gap: 0.3rem;
+  width: fit-content;
+  margin-top: 0.9rem;
+  color: var(--home-accent);
+  font-size: 0.875rem;
+  font-weight: 650;
 }
 
-.portal-home__group-cta:hover {
-  background: var(--home-action-hover);
+.portal-home__prep-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.portal-home__group-cta svg {
+.portal-home__prep-link svg {
   width: 0.9rem;
   height: 0.9rem;
 }
 
-.portal-home__people {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
-  gap: 1.5rem;
-}
-
-.portal-home__people li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding-top: 1.1rem;
-}
-
-.portal-home__people h4 {
-  margin-bottom: 0.25rem;
-  font-family: var(--home-font-heading);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-.portal-home__people p {
-  color: var(--home-muted);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-/* ---- Regions and schools ---- */
-
-/* The figures. A registered integer can be transitioned, and a counter prints it, so
-   the digits count up with no script. shortcut: a counter prints no thousands separator,
-   so a figure past 999 counts as 1234; switch to a script if the demo data grows that
-   big. One row of three on every screen; on a phone the labels wrap instead of a figure
-   dropping to a line of its own. The figure sits above its label (column-reverse keeps
-   the label first for screen readers), and flex-end holds the figures level when one
-   label wraps and the others do not. */
-.portal-home__stats {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  justify-content: start;
-  gap: 0.75rem clamp(1.25rem, 4vw, 3rem);
-}
-
-.portal-home__stats div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-
-.portal-home__stats dt {
-  color: var(--home-muted);
-  font-family: var(--home-font-heading);
-  font-size: 0.9375rem;
-  font-weight: 300;
-}
-
-.portal-home__count {
-  counter-reset: home-n var(--home-n);
-  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  transition: --home-n 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s;
-}
-
-[data-shown] .portal-home__count {
-  --home-n: var(--to);
-}
-
-.portal-home__count::after {
-  content: counter(home-n);
-  color: var(--home-count);
-}
-
-/* ---- What SEIskolar does not do ---- */
+/* ---- Help and guidelines ---- */
 
 .portal-home__limits {
   display: grid;
@@ -1533,7 +1322,7 @@
 @media (max-width: 47.5rem) {
   .portal-home__section-head,
   .portal-home__status-notes,
-  .portal-home__changes,
+  .portal-home__prep,
   .portal-home__limits,
   .portal-home__limits ul,
   .portal-home__reasons-list {
@@ -1582,94 +1371,22 @@
   }
 }
 
-/* ---- Hover and the role buttons ---- */
+/* ---- Hover ---- */
 
-/* A step, a role or a "before and now" card answers the pointer by filling its icon with
-   the accent. The cards and the deadline note also lift 3px and take an accent edge. The
-   lift is a transform, not the translate the reveal uses, so it keeps its own quick
-   transition while the reveal keeps its slow, staggered one. Nothing tips towards, glows
-   under or follows the pointer. */
+/* A step or preparation card answers the pointer by filling its icon with the accent.
+   Preparation cards and the deadline note also take a subtle accent border and shadow on
+   hover; Framer Motion handles their subtle lift. */
 @media (hover: hover) {
   .portal-home__workflow-list li:hover .portal-home__workflow-icon,
-  .portal-home__people li:hover .portal-home__person-icon,
-  .portal-home__changes li:hover .portal-home__change-icon {
+  .portal-home__prep li:hover .portal-home__prep-icon {
     background: var(--home-accent);
     color: var(--home-surface);
   }
 
-  .portal-home :is(.portal-home__changes li, .portal-home__deadline)[data-reveal] {
-    transition:
-      opacity 0.45s ease,
-      translate 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
-      transform 0.25s ease,
-      border-color 0.25s ease,
-      box-shadow 0.25s ease;
-    transition-delay: calc(var(--d, 0) * 60ms), calc(var(--d, 0) * 60ms), 0s, 0s, 0s;
-  }
-
-  .portal-home :is(.portal-home__changes li, .portal-home__deadline):hover {
-    transform: translateY(-3px);
+  .portal-home :is(.portal-home__prep li, .portal-home__deadline):hover {
     border-color: color-mix(in srgb, var(--home-accent) 45%, var(--home-line));
     box-shadow: 0 14px 28px -22px rgb(16 47 80 / 55%);
   }
-}
-
-.portal-home__demo-bar {
-  grid-column: 1 / -1;
-  margin-top: 0.5rem;
-  border-top: 1px solid rgb(185 205 227 / 22%);
-  padding-top: 1rem;
-}
-
-.portal-home__demo-toggle {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.45rem;
-  border: 0;
-  background: transparent;
-  color: #cfe3f8;
-  font-size: 0.8125rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.portal-home__demo-toggle svg {
-  width: 0.95rem;
-  height: 0.95rem;
-  transition: transform 0.2s ease;
-}
-
-.portal-home__demo-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.portal-home__demo-list button {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.35rem;
-  padding-inline: 0.9rem;
-  border: 1px solid rgb(185 205 227 / 32%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
-  color: #eef6ff;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.portal-home__demo-list button:hover {
-  border-color: #9bd0ff;
-  background: rgb(155 208 255 / 14%);
-}
-
-.portal-home__demo-list button svg {
-  width: 0.85rem;
-  height: 0.85rem;
 }
 
 /* ---- Hero photos ---- */
@@ -1922,7 +1639,7 @@
   backdrop-filter: blur(14px);
 }
 
-.portal-home :is(#ledger-overview, #workflow-steps, #who-uses, #dost-network) {
+.portal-home :is(#ledger-overview, #before-you-start, #workflow-steps, #portal-help) {
   scroll-margin-top: 5rem;
 }
 
@@ -1938,25 +1655,15 @@
     transition: none;
   }
 
-  .portal-home :is(.portal-home__changes li, .portal-home__deadline):hover,
-  .portal-home
-    :is(
-      .portal-home__entry,
-      .portal-home__entry-secondary,
-      .portal-home__group-cta,
-      .portal-home__learn-link
-    ):hover
-    svg {
+  .portal-home :is(.portal-home__prep li, .portal-home__deadline):hover,
+  .portal-home :is(.portal-home__entry, .portal-home__entry-secondary):hover svg {
     transform: none;
     translate: none;
   }
 
-  .portal-home__count,
-  .portal-home__before s,
   .portal-home__state-dot,
   .portal-home__states li::after,
-  :is(.portal-home__workflow-list, .portal-home__people, .portal-home__limits)
-    li::before {
+  :is(.portal-home__workflow-list, .portal-home__limits) li::before {
     transition: none;
   }
 }

@@ -38,35 +38,29 @@ import {
 } from '../lib/motion.ts'
 import {
   AlertCircle,
-  Archive,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Banknote,
-  BookOpen,
-  Building2,
   ChevronDown,
+  ExternalLink,
   Eye,
   EyeOff,
   FileCheck,
+  FileText,
   GraduationCap,
-  Inbox,
   KeyRound,
-  Landmark,
   LogOut,
   Moon,
   Pause,
   Play,
-  School,
-  Settings,
   ShieldAlert,
   Sun,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext.jsx'
 import { RETURN_REASONS } from '../data/initialState.js'
-import { Mark } from '../components/Icons.jsx'
-import dostLogo from '../assets/dost-logo.png'
+import { SeiskolarLogo } from '../components/Icons.jsx'
 // Photos for the homepage's hero and foot, supplied by the team (6 December 2026).
 import photoLaptops from '../assets/home/photo-laptops.webp'
 import photoRobotics from '../assets/home/photo-robotics.webp'
@@ -301,8 +295,8 @@ function BandHeading({
   return (
     <div className={cn('relative px-6 pt-6 pb-5 sm:px-8', centered && 'text-center')}>
       <div className={cn('mb-3 flex items-center gap-2.5', centered && 'justify-center')}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white p-1.5 shadow-sm">
-          <Mark kind="seiskolar" />
+        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-white p-1 shadow-sm">
+          <SeiskolarLogo framed={false} />
         </span>
         <span className="text-xs font-semibold tracking-wide text-white/85">
           SEIskolar
@@ -362,34 +356,29 @@ const PILL =
 // shown prior to authentication; a scholar's or coordinator's school is shown only after
 // signing in.
 export function SignInScreen() {
-  const { signInAsRole } = useStore()
+  const { signInWithEmail, signInAsRole } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [demoOpen, setDemoOpen] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const trimmed = email.trim().toLowerCase()
-    if (!trimmed || !password || password === 'wrong') {
-      setErrorMsg('Wrong email or password.')
+    if (!trimmed || !password) {
+      setErrorMsg('Enter both your email and password.')
       return
     }
     setErrorMsg('')
-    if (trimmed.includes('no-role') || trimmed.includes('unassigned')) {
-      signInAsRole('unassigned', { email: trimmed, who: 'New Scholar' })
-      return
-    }
-    if (trimmed.includes('paolo') || trimmed.includes('central')) {
-      signInAsRole('central')
-    } else if (trimmed.includes('lara') || trimmed.includes('admin')) {
-      signInAsRole('admin')
-    } else if (trimmed.includes('ana') || trimmed.includes('regional')) {
-      signInAsRole('regional')
-    } else if (trimmed.includes('ruel') || trimmed.includes('coord')) {
-      signInAsRole('coordinator')
-    } else {
-      signInAsRole('scholar')
+    setSubmitting(true)
+    try {
+      await signInWithEmail(trimmed, password)
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Wrong email or password.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -406,7 +395,7 @@ export function SignInScreen() {
     {
       label: 'Unassigned',
       role: 'No access',
-      signIn: () => signInAsRole('unassigned', { email: 'bea.santiago@example.test' }),
+      signIn: () => signInAsRole('unassigned', { email: 'unassigned@example.test' }),
     },
   ]
 
@@ -424,9 +413,7 @@ export function SignInScreen() {
         <div className="px-6 pt-5 pb-4 sm:px-7">
           <div className="mb-3.5 flex items-center gap-2.5">
             <span className="portal-home__brand-tile !size-9 !rounded-[10px] border border-border/80 shadow-xs">
-              <span className="portal-home__brand-crop !w-[1.2rem]">
-                <img src={dostLogo} alt="" width="447" height="447" />
-              </span>
+              <SeiskolarLogo framed={false} className="size-7" />
             </span>
             <div className="leading-tight">
               <span className="block [font-family:var(--home-font-display)] text-sm font-bold tracking-tight text-foreground">
@@ -522,58 +509,95 @@ export function SignInScreen() {
 
             <Button
               type="submit"
-              className="h-11 w-full gap-2 rounded-[10px] bg-[#0958a6] text-sm font-bold text-white shadow-xs hover:bg-[#0b4783] active:scale-[0.99] dark:bg-[#1769b7] dark:hover:bg-[#1d78ce]"
+              disabled={submitting}
+              className="h-11 w-full gap-2 rounded-[10px] bg-[#0958a6] text-sm font-bold text-white shadow-xs hover:bg-[#0b4783] active:scale-[0.99] disabled:opacity-70 dark:bg-[#1769b7] dark:hover:bg-[#1d78ce]"
             >
-              <span>Sign in</span>
-              <ArrowRight
-                className="size-4 transition-transform duration-150 group-hover/button:translate-x-0.5"
-                aria-hidden="true"
-              />
+              <span>{submitting ? 'Signing in…' : 'Sign in'}</span>
+              {!submitting && (
+                <ArrowRight
+                  className="size-4 transition-transform duration-150 group-hover/button:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              )}
             </Button>
           </form>
         </div>
 
-        <div className="border-t border-border/80 bg-[#f4f8fd] px-6 py-4 sm:px-7 dark:bg-[#0c1d33]/75">
-          <div className="mb-2.5 flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Prototype accounts
-            </h2>
+        <div className="border-t border-border/80 bg-[#f4f8fd] px-6 py-3 sm:px-7 dark:bg-[#0c1d33]/75">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Issued by your DOST Regional Office
+            </p>
             <button
               type="button"
-              className="text-xs font-medium text-[#0958a6] underline-offset-4 hover:underline dark:text-[#9bd0ff]"
-              onClick={() => {
-                setEmail('bea.santiago@example.test')
-                setPassword('wrong')
-                setErrorMsg('Wrong email or password.')
-              }}
+              aria-expanded={demoOpen}
+              aria-controls="signin-demo-accounts"
+              onClick={() => setDemoOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              Preview error
+              <span>Demo accounts</span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 transition-transform duration-200',
+                  demoOpen && 'rotate-180',
+                )}
+                aria-hidden="true"
+              />
             </button>
           </div>
-          <ul className="grid grid-cols-2 gap-2">
-            {quickAccounts.map((a) => (
-              <li key={a.label}>
-                <button
-                  type="button"
-                  onClick={a.signIn}
-                  className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
-                >
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-xs font-semibold text-foreground">
-                      {a.role}
-                    </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {a.label}
-                    </span>
-                  </span>
-                  <ArrowUpRight
-                    className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
-                    aria-hidden="true"
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <AnimatePresence initial={false}>
+            {demoOpen && (
+              <motion.div
+                id="signin-demo-accounts"
+                key="signin-demo-accounts"
+                variants={disclosureVariants}
+                initial="collapsed"
+                animate="expanded"
+                exit="collapsed"
+                className="overflow-hidden"
+              >
+                <div className="pt-3">
+                  <div className="mb-2 flex items-center justify-end">
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-[#0958a6] underline-offset-4 hover:underline dark:text-[#9bd0ff]"
+                      onClick={() => {
+                        setEmail('bea.santiago@example.test')
+                        setPassword('wrong')
+                        setErrorMsg('Wrong email or password.')
+                      }}
+                    >
+                      Preview error
+                    </button>
+                  </div>
+                  <ul className="grid grid-cols-2 gap-2">
+                    {quickAccounts.map((a) => (
+                      <li key={a.label}>
+                        <button
+                          type="button"
+                          onClick={a.signIn}
+                          className="group/acct flex w-full items-center justify-between gap-2 rounded-[10px] border border-border/90 bg-card px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0958a6]/45 hover:bg-white hover:shadow-xs active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-[#9bd0ff]/45 dark:hover:bg-white/[0.08]"
+                        >
+                          <span className="min-w-0 leading-tight">
+                            <span className="block truncate text-xs font-semibold text-foreground">
+                              {a.role}
+                            </span>
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              {a.label}
+                            </span>
+                          </span>
+                          <ArrowUpRight
+                            className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/acct:translate-x-0.5 group-hover/acct:-translate-y-0.5 group-hover/acct:text-[#0958a6] dark:group-hover/acct:text-[#9bd0ff]"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </section>
     </PublicFrame>
@@ -622,7 +646,7 @@ export function NoAccessScreen() {
   const { session, signOut } = useStore()
 
   return (
-    <PublicFrame>
+    <PublicFrame fitViewport>
       <PublicCard
         title="Your account isn't ready yet"
         lead={
@@ -654,107 +678,62 @@ export function NoAccessScreen() {
   )
 }
 
-// Geometric stand-in emblems for the prototype network listing.
-function DostNetworkLogo({ variant }: { variant: 'sei' | 'region' | 'school' }) {
-  if (variant === 'sei') {
-    return (
-      <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
-        <circle cx="9" cy="9" r="3.6" fill="currentColor" opacity="0.9" />
-        <circle cx="19" cy="9" r="3.6" fill="currentColor" opacity="0.6" />
-        <circle cx="9" cy="19" r="3.6" fill="currentColor" opacity="0.6" />
-        <circle cx="19" cy="19" r="3.6" fill="currentColor" opacity="0.9" />
-        <rect
-          x="12"
-          y="12"
-          width="4"
-          height="4"
-          rx="1"
-          fill="currentColor"
-          opacity="0.95"
-        />
-      </svg>
-    )
-  }
-  if (variant === 'region') {
-    return (
-      <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
-        <rect
-          x="4"
-          y="4"
-          width="20"
-          height="20"
-          rx="6"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          opacity="0.7"
-        />
-        <circle cx="11" cy="11" r="2.2" fill="currentColor" opacity="0.85" />
-        <circle cx="17" cy="11" r="2.2" fill="currentColor" opacity="0.45" />
-        <circle cx="11" cy="17" r="2.2" fill="currentColor" opacity="0.45" />
-        <circle cx="17" cy="17" r="2.2" fill="currentColor" opacity="0.85" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 28 28" className="size-6 shrink-0" aria-hidden="true">
-      <path
-        d="M14 4 24 7.5v7.2c0 5.6-4.2 9.4-10 11.3-5.8-1.9-10-5.7-10-11.3V7.5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        opacity="0.75"
-      />
-      <path
-        d="M14 9v10M9.5 14h9"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        opacity="0.75"
-      />
-    </svg>
-  )
-}
-
-const DOST_MARKS = [
-  { id: 'sei', label: 'DOST-SEI', sub: 'Central Office', variant: 'sei' as const },
-  { id: 'vii', label: 'DOST-VII', sub: 'Central Visayas', variant: 'region' as const },
-  { id: 'vi', label: 'DOST-VI', sub: 'Western Visayas', variant: 'region' as const },
-  { id: 'x', label: 'DOST-X', sub: 'Northern Mindanao', variant: 'region' as const },
-  { id: 'ncr', label: 'DOST-NCR', sub: 'Bicutan', variant: 'region' as const },
+// Streamlined, scholar-facing homepage content following Philippine government portal
+// standards (DICT GWTS, ARTA Citizen's Charter, Data Privacy Act RA 10173) and GOV.UK /
+// USWDS start-page guidance (updated 10 December 2026). Internal staff roles, admin
+// consoles, and past operational shortcomings are intentionally omitted from the public
+// landing page.
+const BEFORE_YOU_START = [
   {
-    id: 'hei',
-    label: 'CIT-U & Partner Universities',
-    sub: 'Higher education institutions',
-    variant: 'school' as const,
+    icon: KeyRound,
+    title: 'Account access',
+    detail:
+      'Sign in with the email address registered with your DOST Regional Office. Public self-registration is not available on this portal.',
   },
-]
+  {
+    icon: FileText,
+    title: 'Documents to prepare',
+    detail:
+      'Keep clear, readable scans or PDFs of your registration form (or study load) and your registrar-certified grades for the term.',
+  },
+  {
+    icon: ExternalLink,
+    title: 'Applying for a scholarship?',
+    detail:
+      'This portal is for active undergraduate scholars only. New scholarship applications and qualifying exams are handled separately.',
+    link: {
+      href: 'https://science-scholarships.ph/',
+      label: 'Go to DOST-SEI e-Application',
+    },
+  },
+] as const
 
 const WORKFLOW = [
   {
     icon: FileCheck,
     title: 'Submit your Periodic Report',
     detail:
-      'Upload your registration form and certified grades for the term. The DOST Regional Office reviews each document and either verifies it or returns it for correction.',
+      'Upload your registration form and certified grades for the term. Your DOST Regional Office reviews each document and either verifies it or returns it with instructions.',
   },
   {
     icon: Banknote,
     title: 'Follow your stipend release',
     detail:
-      'Track your release batch from the Regional Office through DOST Central Office approval to the release of your stipend.',
+      'Track your scholarship stipend from verification through approval until release to your designated bank account.',
   },
   {
     icon: GraduationCap,
-    title: 'Check your tuition payments',
+    title: 'Check your tuition settlement',
     detail:
-      'See when DOST sends your tuition to your school and when your School Coordinator credits the payment.',
+      'See when DOST-SEI sends tuition payment to your university and when your School Coordinator confirms it has been credited.',
   },
 ] as const
 
 const HOME_SECTIONS = [
   { id: 'ledger-overview', label: 'Overview' },
+  { id: 'before-you-start', label: 'Before you start' },
   { id: 'workflow-steps', label: 'How it works' },
-  { id: 'who-uses', label: 'Roles' },
-  { id: 'dost-network', label: 'Offices & schools' },
+  { id: 'portal-help', label: 'Help' },
 ] as const
 
 // Glides to a section (jumps, with reduced motion) and moves focus there, so a screen
@@ -857,16 +836,9 @@ const RETURN_REASON_DETAILS: Record<string, string> = {
   "Details don't match":
     'Names, units, or grades differ from the scholar’s entered record.',
   Superseded: 'A newer version of this document replaces an older upload.',
-  Other: 'Another issue applies; the checker includes a short written note.',
+  Other:
+    'Another issue applies; your DOST Regional Office includes a short written note.',
 }
-
-const DEMO_ACCOUNTS = [
-  { role: 'scholar', label: 'Scholar · Bea Santiago' },
-  { role: 'coordinator', label: 'Coordinator · Ruel Mendoza' },
-  { role: 'regional', label: 'Regional · Ana Villareal' },
-  { role: 'central', label: 'Central · Paolo Reyes' },
-  { role: 'admin', label: 'Admin · Lara Domingo' },
-] as const
 
 function HomeProgressBar() {
   const { scrollYProgress } = useScroll()
@@ -882,11 +854,8 @@ function HomeProgressBar() {
 
 // The foot of the homepage: a closing Sign in banner over a distinct photo under the
 // same blue glass as the hero, then a dark panel whose top rises in one wide curve over
-// the photo, with site links and a clearly separated prototype role switcher.
+// the photo, with prototype notice, page links, and official DOST-SEI links.
 function HomeFooter() {
-  const { signInAsRole } = useStore()
-  const [demoOpen, setDemoOpen] = useState(false)
-
   return (
     <footer className="portal-home__footer">
       <div className="portal-home__closing">
@@ -903,7 +872,8 @@ function HomeFooter() {
             Sign in to <span className="portal-home__emph">SEIskolar</span>
           </motion.h2>
           <motion.p className="portal-home__closing-note" variants={fadeUpVariants}>
-            Sign in with your SEIskolar account to continue.
+            Sign in with your assigned SEIskolar account to submit requirements or check
+            your status.
           </motion.p>
           <motion.div className="portal-home__hero-actions" variants={fadeUpVariants}>
             <motion.a
@@ -923,9 +893,7 @@ function HomeFooter() {
         <div className="portal-home__footer-about">
           <p className="portal-home__brand">
             <span className="portal-home__brand-tile">
-              <span className="portal-home__brand-crop">
-                <img src={dostLogo} alt="" width="447" height="447" />
-              </span>
+              <SeiskolarLogo framed={false} className="size-8" />
             </span>
             <span>SEIskolar</span>
           </p>
@@ -966,56 +934,12 @@ function HomeFooter() {
             </li>
             <li>
               <a href="https://science-scholarships.ph/" target="_blank" rel="noreferrer">
-                DOST-SEI scholarships
+                DOST-SEI e-Application
                 <span className="sr-only"> (opens in a new tab)</span>
                 <ArrowUpRight aria-hidden="true" />
               </a>
             </li>
           </ul>
-        </div>
-
-        <div className="portal-home__demo-bar">
-          <button
-            type="button"
-            className="portal-home__demo-toggle"
-            aria-expanded={demoOpen}
-            aria-controls="prototype-demo-list"
-            onClick={() => setDemoOpen((open) => !open)}
-          >
-            <span>Prototype quick sign-in</span>
-            <ChevronDown
-              aria-hidden="true"
-              style={{ transform: demoOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
-            />
-          </button>
-          <AnimatePresence initial={false}>
-            {demoOpen && (
-              <motion.div
-                id="prototype-demo-list"
-                key="demo-list"
-                variants={disclosureVariants}
-                initial="collapsed"
-                animate="expanded"
-                exit="collapsed"
-                className="overflow-hidden"
-              >
-                <div className="portal-home__demo-list">
-                  {DEMO_ACCOUNTS.map(({ role, label }) => (
-                    <motion.button
-                      key={role}
-                      type="button"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.97 }}
-                      transition={SPRING_SNAPPY}
-                      onClick={() => signInAsRole(role)}
-                    >
-                      {label} <ArrowRight aria-hidden="true" />
-                    </motion.button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
       </div>
     </footer>
@@ -1086,9 +1010,7 @@ function PublicLayout({
                 aria-label="SEIskolar homepage"
               >
                 <span className="portal-home__brand-tile">
-                  <span className="portal-home__brand-crop">
-                    <img src={dostLogo} alt="" width="447" height="447" />
-                  </span>
+                  <SeiskolarLogo framed={false} className="size-8" />
                 </span>
                 <span>SEIskolar</span>
               </a>
@@ -1168,15 +1090,8 @@ function PublicLayout({
   )
 }
 
-// The homepage's information beyond #17's workflow and network sections, added at the
-// team's request (6 December 2026) for a homepage with more to read. Every line comes
-// from 01-srs/SRS.md, in words a scholar uses, and none repeats another part of the page.
-// The team then asked (the same day) for all of the homepage's words to read naturally
-// rather than as machine-written: headings now say plainly what each part is about, in
-// one colour, with no slogans, and each section's first paragraph adds a fact instead of
-// restating its heading.
-
-// The five submission states (SRS §3.2–3.3: FR-SCH-004, FR-CHK-002, FR-CHK-004). The
+// The five submission states (SRS §3.2–3.3: FR-SCH-004, FR-CHK-002, FR-CHK-004), written
+// in plain scholar-facing language per ARTA Citizen's Charter and GOV.UK guidelines. The
 // first four follow one another; Returned leads back to Submitted when the scholar files
 // again, so the page draws it apart from the line.
 const FILING_STATES = [
@@ -1193,7 +1108,7 @@ const FILING_STATES = [
   {
     id: 'under_review',
     label: 'Under review',
-    detail: 'A Regional Office checker is reviewing your file.',
+    detail: 'Your DOST Regional Office is reviewing your file.',
   },
   {
     id: 'verified',
@@ -1207,98 +1122,27 @@ const FILING_STATES = [
   },
 ] as const
 
-// What SEIskolar replaces (SRS §1.1, W1, W2, W4 and W5): Periodic Reports filed in shared
-// Google Drive folders.
-const HOME_CHANGES = [
+// Citizen support, scope clarity, and Data Privacy Act (RA 10173) notice.
+const HELP_GUIDELINES = [
   {
-    icon: KeyRound,
-    title: 'Access',
-    before: 'Anyone with the folder link could open, edit or delete a scholar’s files.',
-    now: 'Everyone signs in with their own account, and scholars see only their own records.',
-  },
-  {
-    icon: Archive,
-    title: 'Record keeping',
-    before: 'Folders were tied to scholars’ personal accounts and left with them.',
-    now: 'DOST keeps every version and every decision, and none of them can be changed or deleted.',
-  },
-  {
-    icon: Inbox,
-    title: 'File organization',
-    before: 'There was no naming rule, so checkers had to open folders one at a time.',
-    now: 'Each requirement has its own upload slot, and checkers work from one queue.',
-  },
-] as const
-
-// The five roles (SRS §1.3 and §2.2), with the portal each one works in after signing in
-// (ROLES in initialState.js: the School portal or the DOST console; everyone signs in on
-// the same Sign in page). `role` is the ROLES id the
-// card's "Open the demo" button signs in as, the same demo people as the sign-in page's
-// one-click demo sign-ins.
-const HOME_ROLES = [
-  {
-    icon: BookOpen,
-    name: 'Scholar',
-    role: 'scholar',
-    portal: 'School portal',
+    title: 'Account or filing support',
     detail:
-      'Submits the Periodic Report each term, enters course grades, and follows stipend and tuition releases.',
+      'If your account is not ready or a returned document needs clarification, contact your DOST Regional Office scholarship unit.',
   },
   {
-    icon: School,
-    name: 'School Coordinator',
-    role: 'coordinator',
-    portal: 'School portal',
+    title: 'Bank disbursements',
     detail:
-      'A university staff member who sets up the school’s terms, grading scale and portal colours, and credits tuition payments.',
+      'SEIskolar tracks release status only. Actual stipend transfers are sent directly to your designated bank account outside this portal.',
   },
   {
-    icon: Building2,
-    name: 'DOST Regional Office',
-    role: 'regional',
-    portal: 'DOST console',
+    title: 'Return Service Obligation',
     detail:
-      'Sets each term’s checklist and deadline, reviews submitted documents, and prepares release batches and tuition remittances.',
+      'Post-graduation Return Service Obligation requirements are handled separately by DOST-SEI and are not tracked in this portal.',
   },
   {
-    icon: Landmark,
-    name: 'DOST Central Office',
-    role: 'central',
-    portal: 'DOST console',
+    title: 'Data privacy (RA 10173)',
     detail:
-      'Approves, returns or releases batches, and manages benefits and proposals from the Regional Offices.',
-  },
-  {
-    icon: Settings,
-    name: 'System administrator',
-    role: 'admin',
-    portal: 'DOST console',
-    detail:
-      'Maintains reference data and DOST staff accounts. Does not make program decisions.',
-  },
-] as const
-
-// What stays outside SEIskolar (SRS §1.2, Out of Scope; recorded amounts, ADR 0015).
-const HOME_LIMITS = [
-  {
-    title: 'Payments',
-    detail:
-      'It records each step of a release, but the bank transfer itself happens outside SEIskolar.',
-  },
-  {
-    title: 'Benefit amounts',
-    detail:
-      'It does not compute amounts. Benefit ceilings and release amounts are shown as DOST recorded them.',
-  },
-  {
-    title: 'Applications',
-    detail:
-      'Applications and the qualifying exam are handled on the DOST-SEI e-Application portal.',
-  },
-  {
-    title: 'Return service',
-    detail:
-      'Service after graduation under the Return Service Obligation is not tracked.',
+      'Scholar records and uploaded documents are protected under the Data Privacy Act of 2012 and accessible only to authorized personnel.',
   },
 ] as const
 
@@ -1324,12 +1168,8 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
       }}
     >
       <div className="pf-intro-sweep flex flex-col items-center gap-5 bg-background text-center">
-        <span className="relative block aspect-[148/184] w-[4.5rem] overflow-hidden">
-          <img
-            src={dostLogo}
-            alt=""
-            className="absolute top-1/2 left-1/2 w-[302%] max-w-none -translate-1/2 mix-blend-multiply dark:mix-blend-screen dark:invert dark:hue-rotate-180"
-          />
+        <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-border/70">
+          <SeiskolarLogo framed={false} className="size-full" />
         </span>
         <p className="text-xl leading-snug font-bold text-foreground sm:text-2xl">
           SEIskolar
@@ -1343,14 +1183,7 @@ function HomeIntro({ onLeave, onDone }: { onLeave: () => void; onDone: () => voi
 }
 
 export function HomepageScreen() {
-  const { data, route } = useStore()
-  const totalScholars = data.schools.reduce((sum, s) => sum + (s.scholarsCount || 0), 0)
-  const activeSchools = data.schools.filter((s) => s.scholarsCount > 0).length
-  const stats = [
-    { value: totalScholars, label: 'undergraduate scholars' },
-    { value: activeSchools, label: 'partner universities' },
-    { value: data.regions.length, label: 'DOST Regional Offices' },
-  ]
+  const { route } = useStore()
   const [phase, setPhase] = useState<'intro' | 'leaving' | 'done'>(
     homeIntroPending ? 'intro' : 'done',
   )
@@ -1429,9 +1262,6 @@ export function HomepageScreen() {
     }
   }, [])
 
-  const schoolRoles = HOME_ROLES.filter((r) => r.portal === 'School portal')
-  const consoleRoles = HOME_ROLES.filter((r) => r.portal === 'DOST console')
-
   return (
     <>
       {phase !== 'done' && (
@@ -1452,15 +1282,17 @@ export function HomepageScreen() {
               animate={phase === 'intro' ? 'hidden' : 'visible'}
             >
               <div className="portal-home__hero-main">
+                <motion.p className="portal-home__gov-badge" variants={fadeUpVariants}>
+                  Republic of the Philippines · DOST-SEI
+                </motion.p>
                 <motion.h1 id="portal-home-title" variants={fadeUpVariants}>
                   Submit and track your{' '}
                   <span className="portal-home__emph">scholarship requirements</span>
                 </motion.h1>
                 <motion.p className="portal-home__intro" variants={fadeUpVariants}>
-                  SEIskolar is the online filing and benefits portal for DOST-SEI
-                  undergraduate scholars, School Coordinators, and DOST offices. Upload
-                  your Periodic Report each term, track verification, and follow stipend
-                  and tuition releases.
+                  The reporting portal for active DOST-SEI undergraduate scholars. Submit
+                  your Periodic Report each term, check verification status, and follow
+                  your stipend and tuition releases.
                 </motion.p>
                 <motion.div
                   className="portal-home__hero-actions"
@@ -1481,15 +1313,75 @@ export function HomepageScreen() {
               <div className="portal-home__hero-foot">
                 <motion.div variants={fadeUpVariants}>
                   <HomeSectionLink
-                    section="workflow-steps"
+                    section="before-you-start"
                     className="portal-home__learn-link"
                   >
-                    See how it works <ArrowDown aria-hidden="true" />
+                    Before you sign in <ArrowDown aria-hidden="true" />
                   </HomeSectionLink>
                 </motion.div>
               </div>
             </motion.div>
             <HomePhotos />
+          </section>
+
+          <section
+            id="before-you-start"
+            aria-labelledby="before-start-title"
+            tabIndex={-1}
+            className="portal-home__prep-section"
+          >
+            <motion.div
+              className="portal-home__section-head"
+              variants={staggerContainerVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+            >
+              <motion.h2 id="before-start-title" variants={fadeUpVariants}>
+                Before you sign in
+              </motion.h2>
+              <motion.p variants={fadeUpVariants}>
+                Prepare your term documents before starting your filing. Scholar accounts
+                are issued by your DOST Regional Office once your award is active.
+              </motion.p>
+            </motion.div>
+            <motion.ul
+              className="portal-home__prep"
+              variants={staggerContainerVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+            >
+              {BEFORE_YOU_START.map((item) => {
+                const Icon = item.icon
+                return (
+                  <motion.li
+                    key={item.title}
+                    variants={fadeUpVariants}
+                    whileHover={{ y: -3 }}
+                    transition={SPRING_GENTLE}
+                  >
+                    <span className="portal-home__prep-icon">
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h3>{item.title}</h3>
+                    <p>{item.detail}</p>
+                    {'link' in item && (
+                      <a
+                        className="portal-home__prep-link"
+                        href={item.link.href}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {item.link.label}
+                        <span className="sr-only"> (opens in a new tab)</span>
+                        <ArrowUpRight aria-hidden="true" />
+                      </a>
+                    )}
+                  </motion.li>
+                )
+              })}
+            </motion.ul>
           </section>
 
           <section
@@ -1509,9 +1401,8 @@ export function HomepageScreen() {
                 How it works
               </motion.h2>
               <motion.p variants={fadeUpVariants}>
-                Every term follows the same steps. Once all your mandatory documents are
-                verified, you are cleared, and the Regional Office can include you in a
-                release batch.
+                Every academic term follows the same steps. Once all mandatory documents
+                are verified, your record is cleared for benefit release.
               </motion.p>
             </motion.div>
             <motion.ul
@@ -1547,8 +1438,8 @@ export function HomepageScreen() {
                 Document status
               </motion.h2>
               <motion.p variants={fadeUpVariants}>
-                Each requirement you submit has one of five statuses, and it changes as
-                the Regional Office reviews your file.
+                Each requirement you submit shows one of five statuses as your DOST
+                Regional Office reviews your file.
               </motion.p>
             </motion.div>
             <motion.ol
@@ -1580,10 +1471,11 @@ export function HomepageScreen() {
               viewport={VIEWPORT_ONCE}
             >
               <motion.div variants={fadeUpVariants}>
-                <h3>Reasons for returning a document</h3>
+                <h3>Reasons a document may be returned</h3>
                 <p>
-                  When a checker returns a file, they pick one of eight standard reasons.
-                  If “Other” is selected, they include a short explanation.
+                  When a file is returned, your DOST Regional Office selects one of eight
+                  standard reasons. If “Other” is selected, a short written explanation is
+                  included.
                 </p>
                 <div className="portal-home__reasons-disclosure">
                   <button
@@ -1631,233 +1523,29 @@ export function HomepageScreen() {
                 whileHover={{ y: -3 }}
                 transition={SPRING_GENTLE}
               >
-                <h3>Missed the deadline?</h3>
+                <h3>Missed the filing deadline?</h3>
                 <p>
-                  You can still submit. Nothing is forfeited, and any amount due to you is
-                  released in a later batch.
+                  You can still submit your documents. Nothing is forfeited, and any
+                  amount due to you is included in a later release once verified.
                 </p>
               </motion.div>
             </motion.div>
           </section>
 
-          <section aria-labelledby="why-title" className="portal-home__why">
-            <motion.div
-              className="portal-home__section-head"
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-            >
-              <motion.h2 id="why-title" variants={fadeUpVariants}>
-                Replacing the shared folders
-              </motion.h2>
-              <motion.p variants={fadeUpVariants}>
-                Periodic Reports used to be submitted through shared Google Drive folders.
-                SEIskolar keeps the same documents, but only the people who need them can
-                open them.
-              </motion.p>
-            </motion.div>
-            <motion.ul
-              className="portal-home__changes"
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-            >
-              {HOME_CHANGES.map(({ icon: Icon, title, before, now }) => (
-                <motion.li
-                  key={title}
-                  data-css-reveal=""
-                  variants={fadeUpVariants}
-                  whileHover={{ y: -3 }}
-                  transition={SPRING_GENTLE}
-                >
-                  <span className="portal-home__change-icon">
-                    <Icon aria-hidden="true" />
-                  </span>
-                  <h3>{title}</h3>
-                  <p className="portal-home__before">
-                    <span>Before</span>
-                    <s>{before}</s>
-                  </p>
-                  <p className="portal-home__now">
-                    <span>Now</span>
-                    {now}
-                  </p>
-                </motion.li>
-              ))}
-            </motion.ul>
-          </section>
-
           <section
-            id="who-uses"
-            aria-labelledby="roles-title"
+            id="portal-help"
+            aria-labelledby="help-title"
             tabIndex={-1}
-            className="portal-home__people-section"
+            className="portal-home__limits"
           >
-            <motion.div
-              className="portal-home__section-head"
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-            >
-              <motion.h2 id="roles-title" variants={fadeUpVariants}>
-                Who uses SEIskolar
-              </motion.h2>
-              <motion.p variants={fadeUpVariants}>
-                Five roles sign in on one page, then work in one of two portals, each
-                seeing only the records they are authorized to manage.
-              </motion.p>
-            </motion.div>
-            <div className="portal-home__portal-groups">
-              <motion.div
-                className="portal-home__portal-group"
-                variants={fadeUpVariants}
-                initial="hidden"
-                whileInView="visible"
-                viewport={VIEWPORT_ONCE}
-              >
-                <div className="portal-home__portal-group-head">
-                  <div>
-                    <h3>School portal</h3>
-                    <p>For university scholars and School Coordinators</p>
-                  </div>
-                  <motion.a
-                    className="portal-home__group-cta"
-                    href="#/sign-in"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={SPRING_SNAPPY}
-                  >
-                    Sign in <ArrowRight aria-hidden="true" />
-                  </motion.a>
-                </div>
-                <motion.ul
-                  className="portal-home__people"
-                  variants={staggerContainerVariants}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={VIEWPORT_ONCE}
-                >
-                  {schoolRoles.map(({ icon: Icon, name, detail }) => (
-                    <motion.li key={name} variants={fadeUpVariants} data-css-reveal="">
-                      <span className="portal-home__person-icon">
-                        <Icon aria-hidden="true" />
-                      </span>
-                      <h4>{name}</h4>
-                      <p>{detail}</p>
-                    </motion.li>
-                  ))}
-                </motion.ul>
-              </motion.div>
-
-              <motion.div
-                className="portal-home__portal-group"
-                variants={fadeUpVariants}
-                initial="hidden"
-                whileInView="visible"
-                viewport={VIEWPORT_ONCE}
-              >
-                <div className="portal-home__portal-group-head">
-                  <div>
-                    <h3>DOST console</h3>
-                    <p>For DOST Regional, Central, and Admin staff</p>
-                  </div>
-                  <motion.a
-                    className="portal-home__group-cta"
-                    href="#/sign-in"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={SPRING_SNAPPY}
-                  >
-                    Sign in <ArrowRight aria-hidden="true" />
-                  </motion.a>
-                </div>
-                <motion.ul
-                  className="portal-home__people"
-                  variants={staggerContainerVariants}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={VIEWPORT_ONCE}
-                >
-                  {consoleRoles.map(({ icon: Icon, name, detail }) => (
-                    <motion.li key={name} variants={fadeUpVariants} data-css-reveal="">
-                      <span className="portal-home__person-icon">
-                        <Icon aria-hidden="true" />
-                      </span>
-                      <h4>{name}</h4>
-                      <p>{detail}</p>
-                    </motion.li>
-                  ))}
-                </motion.ul>
-              </motion.div>
-            </div>
-          </section>
-
-          <section
-            id="dost-network"
-            aria-labelledby="network-title"
-            tabIndex={-1}
-            className="portal-home__network"
-          >
-            <motion.div
-              className="portal-home__network-heading"
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-            >
-              <motion.h2 id="network-title" variants={fadeUpVariants}>
-                Offices and schools
-              </motion.h2>
-              <motion.dl
-                className="portal-home__stats"
-                data-css-reveal=""
-                variants={fadeUpVariants}
-              >
-                {stats.map(({ value, label }) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span className="sr-only">{value.toLocaleString('en-PH')}</span>
-                      <span
-                        aria-hidden="true"
-                        className="portal-home__count"
-                        style={{ '--to': value } as React.CSSProperties}
-                      />
-                    </dd>
-                  </div>
-                ))}
-              </motion.dl>
-            </motion.div>
-            <motion.ul
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-            >
-              {DOST_MARKS.map((mark) => (
-                <motion.li key={mark.id} variants={fadeUpVariants}>
-                  <DostNetworkLogo variant={mark.variant} />
-                  <div>
-                    <p>{mark.label}</p>
-                    <span>{mark.sub}</span>
-                  </div>
-                </motion.li>
-              ))}
-            </motion.ul>
-          </section>
-
-          <section aria-labelledby="limits-title" className="portal-home__limits">
             <motion.h2
-              id="limits-title"
+              id="help-title"
               variants={fadeUpVariants}
               initial="hidden"
               whileInView="visible"
               viewport={VIEWPORT_ONCE}
             >
-              What SEIskolar does not do
+              Help and guidelines
             </motion.h2>
             <motion.ul
               variants={staggerContainerVariants}
@@ -1865,7 +1553,7 @@ export function HomepageScreen() {
               whileInView="visible"
               viewport={VIEWPORT_ONCE}
             >
-              {HOME_LIMITS.map(({ title, detail }) => (
+              {HELP_GUIDELINES.map(({ title, detail }) => (
                 <motion.li key={title} variants={fadeUpVariants} data-css-reveal="">
                   <p>{title}</p>
                   <span>{detail}</span>

@@ -408,6 +408,8 @@ export function FeatureCard({
   title,
   children,
   action,
+  tone = 'primary',
+  media,
   className,
 }: {
   tag?: React.ReactNode
@@ -416,34 +418,49 @@ export function FeatureCard({
   title: React.ReactNode
   children?: React.ReactNode
   action?: { label: string; onClick: () => void }
+  tone?: 'primary' | 'warning' | 'success'
+  media?: React.ReactNode
   className?: string
 }) {
+  const toneClass =
+    tone === 'warning'
+      ? 'bg-amber-700 text-white dark:bg-amber-800'
+      : tone === 'success'
+        ? 'bg-emerald-700 text-white dark:bg-emerald-800'
+        : 'bg-primary text-white'
+
   return (
     <section
       className={cn(
-        'relative isolate flex flex-col gap-3 overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-[0_8px_24px_rgb(0_0_0/0.08)] sm:p-7',
+        'relative isolate flex flex-col gap-3 overflow-hidden rounded-2xl p-6 shadow-[0_8px_24px_rgb(0_0_0/0.08)] sm:p-7',
+        toneClass,
         className,
       )}
     >
       <SparkMark className="pointer-events-none absolute -right-9 -bottom-11 -z-10 size-36 text-white/15" />
-      {tag && (
-        <p className="inline-flex w-fit items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
-          {TagIcon && <TagIcon className="size-3.5" aria-hidden="true" />}
-          {tag}
-        </p>
-      )}
-      {meta && <p className="text-xs text-white/80">{meta}</p>}
-      <h2 className="max-w-[26ch] font-heading text-xl leading-snug font-bold tracking-[-0.015em]">
-        {title}
-      </h2>
-      {children && (
-        <div className="max-w-[40ch] pr-16 text-sm text-white/85">{children}</div>
-      )}
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-2.5">
+          {tag && (
+            <p className="inline-flex w-fit items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
+              {TagIcon && <TagIcon className="size-3.5" aria-hidden="true" />}
+              {tag}
+            </p>
+          )}
+          {meta && <p className="text-xs text-white/85">{meta}</p>}
+          <h2 className="max-w-[26ch] font-heading text-xl leading-snug font-bold tracking-[-0.015em]">
+            {title}
+          </h2>
+          {children && (
+            <div className="max-w-[40ch] text-sm text-white/90">{children}</div>
+          )}
+        </div>
+        {media && <div className="shrink-0">{media}</div>}
+      </div>
       {action && (
         <button
           type="button"
           onClick={action.onClick}
-          className="group/action mt-auto inline-flex w-fit max-w-[calc(100%-5.5rem)] items-center gap-1.5 pt-2 text-left text-sm font-semibold text-white underline-offset-4 hover:underline touch:min-h-11"
+          className="group/action mt-auto inline-flex w-fit items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-2 text-left text-sm font-semibold text-white transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none touch:min-h-11"
         >
           {action.label}
           <ArrowRight

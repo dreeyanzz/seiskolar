@@ -1,10 +1,11 @@
 import React from 'react'
 import {
+  DOST_BLACK,
+  DOST_CYAN,
   SCHOOL_ACCENT_FALLBACK,
   SCHOOL_PRIMARY_FALLBACK,
-  SEISKOLAR_MARIGOLD,
-  SEISKOLAR_NAVY,
 } from '../lib/brand.ts'
+import { getSchoolLogo } from '../lib/schoolLogos.ts'
 
 // 24x24 stroke icons ported directly from 04-high-fidelity/_app.js
 const ICONS = {
@@ -162,23 +163,90 @@ export function Icon({ name, className = 'icon' }) {
   )
 }
 
+// SEIskolar emblem built on the DOST Corporate Identity Manual sub-brand framework:
+// the four-circle rotational pinwheel base (Black #000000, DOST Cyan #00AEEF, Pure White
+// #FFFFFF) framing the central four-pointed star of scientific creativity, with an inner
+// scholar mortarboard emblem for DOST-SEI undergraduate scholars (just as DOST councils
+// and institutes place their mandate symbol at the center of the four-circle base).
+// Pass `framed={false}` when already placed inside a white tile.
+export function SeiskolarLogo({ className = 'size-full', framed = true }) {
+  return (
+    <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" className={className}>
+      {framed && (
+        <rect
+          x="1"
+          y="1"
+          width="62"
+          height="62"
+          rx="15"
+          fill="#FFFFFF"
+          stroke="#D4E2EF"
+          strokeWidth="2"
+        />
+      )}
+      {/* Central black square behind inner quadrants (forms the 4-pointed astroid star) */}
+      <rect x="19.5" y="19.5" width="25" height="25" fill={DOST_BLACK} />
+
+      {/* Top-left circle (center 19.5, 19.5, r=12.5) */}
+      <path d="M7 19.5A12.5 12.5 0 0 1 32 19.5Z" fill={DOST_BLACK} />
+      <path d="M19.5 19.5L7 19.5A12.5 12.5 0 0 0 19.5 32Z" fill={DOST_CYAN} />
+      <path d="M19.5 19.5L32 19.5A12.5 12.5 0 0 1 19.5 32Z" fill="#FFFFFF" />
+
+      {/* Top-right circle (center 44.5, 19.5, r=12.5) */}
+      <path d="M44.5 7A12.5 12.5 0 0 1 44.5 32Z" fill={DOST_BLACK} />
+      <path d="M44.5 19.5L44.5 7A12.5 12.5 0 0 0 32 19.5Z" fill={DOST_CYAN} />
+      <path d="M44.5 19.5L44.5 32A12.5 12.5 0 0 1 32 19.5Z" fill="#FFFFFF" />
+
+      {/* Bottom-right circle (center 44.5, 44.5, r=12.5) */}
+      <path d="M57 44.5A12.5 12.5 0 0 1 32 44.5Z" fill={DOST_BLACK} />
+      <path d="M44.5 44.5L57 44.5A12.5 12.5 0 0 0 44.5 32Z" fill={DOST_CYAN} />
+      <path d="M44.5 44.5L32 44.5A12.5 12.5 0 0 1 44.5 32Z" fill="#FFFFFF" />
+
+      {/* Bottom-left circle (center 19.5, 44.5, r=12.5) */}
+      <path d="M19.5 57A12.5 12.5 0 0 1 19.5 32Z" fill={DOST_BLACK} />
+      <path d="M19.5 44.5L19.5 57A12.5 12.5 0 0 0 32 44.5Z" fill={DOST_CYAN} />
+      <path d="M19.5 44.5L19.5 32A12.5 12.5 0 0 1 32 44.5Z" fill="#FFFFFF" />
+
+      {/* Center black hub seamlessly joined with the 4-pointed star cusps */}
+      <circle cx="32" cy="32" r="7.9" fill={DOST_BLACK} />
+
+      {/* Inner SEIskolar emblem: white scholar mortarboard + DOST Cyan tassel */}
+      <path d="M32 26.7L39 30.2L32 33.7L25 30.2Z" fill="#FFFFFF" />
+      <path
+        d="M28.3 33.4L32 35.25L35.7 33.4V36C35.7 37 34.05 37.8 32 37.8C29.95 37.8 28.3 37 28.3 36Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M38.1 30.65V35.4"
+        stroke={DOST_CYAN}
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      <circle cx="38.1" cy="36" r="1.1" fill={DOST_CYAN} />
+    </svg>
+  )
+}
+
 export function Mark({
   kind,
+  schoolId,
+  schoolName,
+  logoUrl,
   primary = SCHOOL_PRIMARY_FALLBACK,
   accent = SCHOOL_ACCENT_FALLBACK,
 }) {
   if (kind === 'seiskolar') {
+    return <SeiskolarLogo />
+  }
+  const logoSrc = logoUrl || getSchoolLogo(schoolId || schoolName)
+  if (logoSrc) {
     return (
-      <svg viewBox="0 0 40 40" aria-hidden="true">
-        <rect width="40" height="40" rx="10" fill={SEISKOLAR_MARIGOLD} />
-        <path
-          d="M26.5 13.2c-1.5-1.8-3.8-2.8-6.5-2.8-4 0-6.7 2.1-6.7 5.1 0 6.6 13.6 3.9 13.6 10 0 3-2.9 5.1-6.9 5.1-3 0-5.5-1.1-7.2-3.1"
-          fill="none"
-          stroke={SEISKOLAR_NAVY}
-          strokeWidth="3.6"
-          strokeLinecap="round"
-        />
-      </svg>
+      <img
+        src={logoSrc}
+        alt={schoolName ? `${schoolName} seal` : 'School seal'}
+        className="size-full object-contain"
+        loading="lazy"
+      />
     )
   }
   return (

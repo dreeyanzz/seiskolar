@@ -233,6 +233,31 @@ export function ViewportHost({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('message', onMessage)
   }, [mode])
 
+  // Track whether a sticky action bar or modal dialog is currently on screen so the
+  // floating switcher hides itself instead of covering active controls.
+  const [obscured, setObscured] = useState(false)
+
+  useEffect(() => {
+    if (IS_VIEWPORT_FRAME || mode !== 'desktop') {
+      document.documentElement.removeAttribute('data-viewport-switcher')
+      return
+    }
+    document.documentElement.setAttribute('data-viewport-switcher', 'active')
+    const check = () => {
+      const blocking = document.querySelector(
+        '[data-sticky-actions], [role="dialog"], [role="alertdialog"]',
+      )
+      setObscured(Boolean(blocking))
+    }
+    check()
+    const observer = new MutationObserver(check)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      document.documentElement.removeAttribute('data-viewport-switcher')
+    }
+  }, [mode])
+
   if (IS_VIEWPORT_FRAME) {
     return (
       <>
@@ -246,11 +271,13 @@ export function ViewportHost({ children }: { children: React.ReactNode }) {
     return (
       <>
         {children}
-        <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3">
-          <div className="pointer-events-auto">
-            <SwitcherButtons mode={mode} onChange={handleModeChange} />
+        {!obscured && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3">
+            <div className="pointer-events-auto">
+              <SwitcherButtons mode={mode} onChange={handleModeChange} />
+            </div>
           </div>
-        </div>
+        )}
       </>
     )
   }

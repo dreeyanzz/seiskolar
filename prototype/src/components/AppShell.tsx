@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
   Award,
@@ -98,26 +98,10 @@ export function AppShell({
     navigate,
     signInAsRole,
     signOut,
-    resetDemo,
+    refreshData,
+    loadingData,
+    dbError,
   } = useStore()
-  // The desktop sidebar is a slim rail of icons that widens over the page while the pointer
-  // is on it, or while keyboard focus is inside it; the team asked for it to open only on
-  // hover, with no button (8 December 2026). It waits 120ms before opening, so a pointer
-  // passing across on its way somewhere else does not flash it open, and stays open while
-  // its role switcher's menu is open (the menu is drawn outside the sidebar).
-  const [railOpen, setRailOpen] = useState(false)
-  const [switcherOpen, setSwitcherOpen] = useState(false)
-  const railTimer = useRef<number | undefined>(undefined)
-  const openRail = (delay: number) => {
-    window.clearTimeout(railTimer.current)
-    railTimer.current = window.setTimeout(() => setRailOpen(true), delay)
-  }
-  const closeRail = () => {
-    window.clearTimeout(railTimer.current)
-    setRailOpen(false)
-  }
-  useEffect(() => () => window.clearTimeout(railTimer.current), [])
-  const sidebarWide = railOpen || switcherOpen
   const [mobileOpen, setMobileOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   // Whether the page has scrolled under the top bar, which then shows a hairline.
@@ -131,7 +115,13 @@ export function AppShell({
 
   if (!activeRole) return <>{children}</>
 
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const citu = data.schools.find((s) => s.id === (activeRole?.schoolId || 'citu')) ||
+    data.schools[0] || {
+      id: 'citu',
+      short: 'CIT-U',
+      primaryColor: '#800000',
+      accentColor: '#F2C200',
+    }
   const queueCount = data.filings.filter(
     (f) => f.state === 'submitted' || f.state === 'under_review',
   ).length
@@ -155,252 +145,147 @@ export function AppShell({
     return null
   }
 
-  // The sidebar, after the Vision UI dashboard's: a panel in the card colour, each link's
-  // icon in a small rounded square, and the page you are on marked by a pale row with its
-  // square filled in the brand blue. It is the same in every portal: the school's colours
-  // show only in its crest at the top (8 December 2026). The same panel fills the
-  // slide-over menu on phones and tablets.
-  const renderSidebarBody = (isMobile: boolean) => {
-    const isSlim = !sidebarWide && !isMobile
-    return (
-      <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-        {/* Top Portal / Role Switcher */}
-        <div
-          className={cn(
-            'flex items-center px-4 pt-5 pb-4',
-            isSlim ? 'justify-center px-2' : 'justify-between',
-            // The mobile sheet draws its own close button at the top right; keep the
-            // portal switcher clear of it.
-            isMobile && 'pr-12',
-          )}
-        >
-          <DropdownMenu onOpenChange={setSwitcherOpen}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                // On the slim rail only the mark shows, so the button needs a name of its
-                // own (WCAG 4.1.2). With the full sidebar its visible text names it.
-                aria-label={
-                  isSlim
-                    ? `Switch role. Now: ${activeRole.what}, ${
-                        activeRole.portal === 'school'
-                          ? `${citu.short} Scholar Portal`
-                          : activeRole.office
-                      }`
-                    : undefined
-                }
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition-colors hover:bg-muted',
-                  isSlim && 'justify-center p-1',
-                )}
-              >
-                <span className="size-9 shrink-0">
-                  <Mark
-                    kind={activeRole.portal === 'school' ? 'school' : 'seiskolar'}
-                    primary={citu.primaryColor}
-                    accent={citu.accentColor}
-                  />
-                </span>
-                {!isSlim && (
-                  <>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-display text-base leading-tight font-semibold">
-                        {activeRole.portal === 'school' ? citu.short : 'SEIskolar'}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {activeRole.portal === 'school'
-                          ? 'Scholar Portal'
-                          : activeRole.office}
-                      </p>
-                    </div>
-                    <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-                  </>
-                )}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">
-                Switch role
-              </DropdownMenuLabel>
-              {Object.values(ROLES).map((r) => (
-                <DropdownMenuItem
-                  key={r.id}
-                  onSelect={() => {
-                    signInAsRole(r.id)
-                    setMobileOpen(false)
-                  }}
-                >
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-medium">{r.what}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {r.who} · {r.portal === 'school' ? 'School portal' : 'DOST console'}
-                    </span>
-                  </div>
-                  {activeRole.id === r.id && <Check className="size-4" />}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
+  // Simple, always-readable sidebar: brand/role header at the top and flat navigation
+  // links with visible labels and count badges (no hover-expand overlay, no icon boxes,
+  // and no technical database footer card). The same body renders in the mobile drawer.
+  const renderSidebarBody = (isMobile: boolean) => (
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      {/* Top Portal / Role Switcher */}
+      <div
+        className={cn(
+          'flex items-center px-3 pt-4 pb-3',
+          // Keep clear of the mobile Sheet's close button at the top right.
+          isMobile && 'pr-12',
+        )}
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted"
+            >
+              <span className="size-8 shrink-0">
+                <Mark
+                  kind={activeRole.portal === 'school' ? 'school' : 'seiskolar'}
+                  schoolId={citu.id}
+                  schoolName={citu.short}
+                  logoUrl={citu.logoUrl}
+                  primary={citu.primaryColor}
+                  accent={citu.accentColor}
+                />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-sm leading-tight font-semibold">
+                  {activeRole.portal === 'school' ? citu.short : 'SEIskolar'}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {activeRole.portal === 'school' ? 'Scholar Portal' : activeRole.office}
+                </p>
+              </div>
+              <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              Switch role
+            </DropdownMenuLabel>
+            {Object.values(ROLES).map((r) => (
               <DropdownMenuItem
+                key={r.id}
                 onSelect={() => {
-                  signInAsRole('unassigned')
+                  signInAsRole(r.id)
                   setMobileOpen(false)
                 }}
               >
-                <ShieldAlert className="size-4" />
-                <span>Unassigned account</span>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{r.what}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {r.who} · {r.portal === 'school' ? 'School portal' : 'DOST console'}
+                  </span>
+                </div>
+                {activeRole.id === r.id && <Check className="size-4" />}
               </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                signInAsRole('unassigned')
+                setMobileOpen(false)
+              }}
+            >
+              <ShieldAlert className="size-4" />
+              <span>Unassigned account</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
-        {/* Navigation Links */}
-        <div className="flex-1 overflow-y-auto px-3 pb-4">
-          {/* The role's name heads the list only when the list has no group labels of its
-              own; otherwise two labels would stack ("Regional Office" over "Daily work").
-              Labels are sentence case at 12px without letter spacing: unslop's type pass
-              (unslop by @heydamir) reads uppercase tracked labels as a template. */}
-          {!isSlim && !activeRole.nav.some((item) => item[3]) && (
-            <p className="px-3 pt-2 pb-2 text-xs font-medium text-muted-foreground">
-              {activeRole.what}
-            </p>
-          )}
-          <nav className="space-y-1" aria-label="Main">
-            {activeRole.nav.map(([id, label, iconName, group], idx) => {
-              const isActive = id === activeNav
-              // A group label (or a divider on the slim rail) where the group changes.
-              const prevGroup = idx > 0 ? activeRole.nav[idx - 1][3] : undefined
-              const groupStart =
-                group && group !== prevGroup ? (
-                  isSlim ? (
-                    idx > 0 && <div className="mx-2 my-2 border-t" aria-hidden="true" />
-                  ) : (
-                    <p
-                      className={cn(
-                        'px-3 pt-2 pb-2 text-xs font-medium text-muted-foreground',
-                        idx > 0 && 'pt-6',
-                      )}
-                    >
-                      {group}
-                    </p>
-                  )
-                ) : null
-              const IconComp = LUCIDE_NAV[iconName] || Home
-              const count = navBadge(id)
-              const btn = (
+      {/* Navigation Links */}
+      <div className="flex-1 overflow-y-auto px-3 pb-6">
+        <nav className="space-y-0.5" aria-label="Main">
+          {activeRole.nav.map(([id, label, iconName, group], idx) => {
+            const isActive = id === activeNav
+            const prevGroup = idx > 0 ? activeRole.nav[idx - 1][3] : undefined
+            const groupStart =
+              group && group !== prevGroup ? (
+                <p
+                  className={cn(
+                    'px-2.5 pt-2 pb-1.5 text-xs font-medium text-muted-foreground',
+                    idx > 0 && 'pt-5',
+                  )}
+                >
+                  {group}
+                </p>
+              ) : null
+            const IconComp = LUCIDE_NAV[iconName] || Home
+            const count = navBadge(id)
+            return (
+              <React.Fragment key={id}>
+                {groupStart}
                 <button
-                  key={id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
-                  // The slim rail shows only the icon (the label is in a tooltip, which a
-                  // screen reader doesn't read as a name), so the button is named here.
-                  aria-label={
-                    isSlim
-                      ? `${label}${count !== null ? `, ${count} waiting` : ''}`
-                      : undefined
-                  }
                   onClick={() => {
                     navigate(id)
                     setMobileOpen(false)
                   }}
                   className={cn(
-                    'group/nav relative isolate flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-sm transition-colors touch:min-h-11',
+                    'relative isolate flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors touch:min-h-11',
                     isActive
-                      ? 'font-semibold text-foreground'
+                      ? 'font-semibold text-primary-text'
                       : 'font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                    isSlim && 'justify-center px-0',
                   )}
                 >
-                  {/* The highlight behind the page you are on is its own layer, so that on
-                      a desktop it can glide from the old link to the new one when the page
-                      changes (.portal-nav-active in index.css), as the reel's does. Only
-                      the desktop sidebar names it: two elements with one transition name
-                      would cancel the transition, and the phone menu closes anyway. */}
                   {isActive && (
                     <span
                       aria-hidden="true"
                       className={cn(
-                        '-z-10 absolute inset-0 rounded-xl bg-muted',
+                        'absolute inset-0 -z-10 rounded-lg bg-primary/10',
                         !isMobile && 'portal-nav-active',
                       )}
                     />
                   )}
-                  {/* Vision UI's icon square: pale with a blue icon, filled blue with a
-                      white icon for the page you are on. */}
-                  <span
-                    aria-hidden="true"
+                  <IconComp
                     className={cn(
-                      'grid size-8 shrink-0 place-items-center rounded-[10px] transition-colors',
-                      isActive
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-primary-text group-hover/nav:bg-card',
+                      'size-4 shrink-0',
+                      isActive ? 'text-primary-text' : 'text-muted-foreground',
                     )}
-                  >
-                    <IconComp className="size-4" />
-                  </span>
-                  {!isSlim && (
-                    <>
-                      <span className="flex-1 truncate text-left">{label}</span>
-                      {count !== null && (
-                        <span className="min-w-5 rounded-md bg-primary px-1.5 py-1 text-center text-xs leading-none font-semibold text-primary-foreground tabular-nums">
-                          {count}
-                        </span>
-                      )}
-                    </>
+                    aria-hidden="true"
+                  />
+                  <span className="flex-1 truncate text-left">{label}</span>
+                  {count !== null && (
+                    <span className="min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-xs leading-none font-semibold text-primary-foreground tabular-nums">
+                      {count}
+                    </span>
                   )}
                 </button>
-              )
-
-              if (isSlim) {
-                return (
-                  <React.Fragment key={id}>
-                    {groupStart}
-                    <Tooltip>
-                      <TooltipTrigger asChild>{btn}</TooltipTrigger>
-                      <TooltipContent side="right">
-                        {label}
-                        {count !== null ? ` (${count})` : ''}
-                      </TooltipContent>
-                    </Tooltip>
-                  </React.Fragment>
-                )
-              }
-              return (
-                <React.Fragment key={id}>
-                  {groupStart}
-                  {btn}
-                </React.Fragment>
-              )
-            })}
-          </nav>
-        </div>
-
-        {/* The foot of the sidebar. The reel keeps a small card here; this one says
-            plainly what the visitor is looking at and offers the one thing a presenter
-            needs between demos. The account moved to the top bar, as in the reel. */}
-        {!isSlim && (
-          <div className="p-3">
-            <div className="rounded-xl bg-muted p-4">
-              <p className="text-sm font-semibold">A prototype</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Every person and figure here is invented. Changes stay in this browser.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemo()
-                  setMobileOpen(false)
-                }}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-text underline-offset-4 hover:underline touch:min-h-11"
-              >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
-                Reset demo data
-              </button>
-            </div>
-          </div>
-        )}
+              </React.Fragment>
+            )
+          })}
+        </nav>
       </div>
-    )
-  }
+    </div>
+  )
 
   // The account, at the right of the top bar as in the reel: the avatar, and beside it on
   // wider screens the person's name and role. Its menu is the one the sidebar's foot had.
@@ -453,9 +338,9 @@ export function AppShell({
           <ShieldAlert className="size-4" />
           <span>Test “Nothing to show”</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={resetDemo}>
+        <DropdownMenuItem onSelect={() => refreshData()}>
           <RotateCcw className="size-4" />
-          <span>Reset demo data</span>
+          <span>Sync latest data</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => signOut(activeRole.portal)}>
@@ -466,19 +351,11 @@ export function AppShell({
     </DropdownMenu>
   )
 
-  // The window, laid out after the Vision UI dashboard: on a desktop the sidebar floats as
-  // a rounded panel in the window's margin, and the top bar and the page sit straight on
-  // the page colour beside it. On phones and tablets the page fills the screen and the
-  // sidebar is a slide-over. Every surface is solid, with no glass or photo behind it.
   return (
-    <div className="flex min-h-screen bg-background text-foreground lg:gap-3 lg:p-3">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Skip link: the first Tab stop, so keyboard and screen-reader users can jump past
           the sidebar and header (WCAG 2.4.1). It focuses the content directly, because a
           plain #anchor would change the hash the app routes on. */}
-      {/* Focused, it floats over the top-left corner as a solid button with its own
-          padding, above the sticky header (z-50 over z-20), with an ink outline that stands
-          out on any school colour. Its padding is set under focus: as well, because
-          not-sr-only resets padding to 0. */}
       <a
         href="#main-content"
         className="sr-only rounded-lg bg-primary text-sm font-medium text-primary-foreground shadow-lg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:outline-2 focus:outline-offset-2 focus:outline-foreground"
@@ -489,40 +366,18 @@ export function AppShell({
       >
         Skip to content
       </a>
-      {/* Desktop Sidebar: a rounded panel that floats in the window's margin and stays in
-          view as the page scrolls. Named, so it is told apart from a screen's own side
-          column, which is a complementary landmark too. The aside keeps the rail's width,
-          so the page never moves; the panel inside it widens over the page on hover (see
-          railOpen above) and casts a larger shadow while it is open. */}
+
+      {/* Desktop Sidebar: static, always-readable 240px navigation column. */}
       <aside
         aria-label="Sidebar"
-        className="relative z-30 hidden w-[4.75rem] shrink-0 lg:sticky lg:top-3 lg:block lg:h-[calc(100dvh-1.5rem)]"
-        onMouseEnter={() => openRail(120)}
-        onMouseLeave={closeRail}
-        onFocus={() => openRail(0)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeRail()
-        }}
+        className="hidden w-60 shrink-0 border-r border-border bg-sidebar lg:sticky lg:top-0 lg:block lg:h-dvh"
       >
-        <div
-          className={cn(
-            'absolute inset-y-0 left-0 overflow-hidden rounded-[1.25rem] bg-sidebar ring-1 ring-border transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none',
-            sidebarWide
-              ? 'w-[16.5rem] shadow-[0_16px_40px_rgb(0_0_0/0.18)]'
-              : 'w-[4.75rem] shadow-[0_8px_24px_rgb(0_0_0/0.05)]',
-          )}
-        >
-          {/* The body keeps the open width while the panel animates, so labels do not
-              wrap mid-way; the panel's overflow hides what does not fit yet. */}
-          <div className={cn('h-full', sidebarWide && 'w-[16.5rem]')}>
-            {renderSidebarBody(false)}
-          </div>
-        </div>
+        {renderSidebarBody(false)}
       </aside>
 
       {/* Mobile / Tablet Slide-over Sidebar */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 border-0 bg-sidebar p-0">
+        <SheetContent side="left" className="w-64 border-0 bg-sidebar p-0">
           <SheetTitle className="sr-only">Navigation menu</SheetTitle>
           {renderSidebarBody(true)}
         </SheetContent>
@@ -530,14 +385,11 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* The top bar: a wide search at the left, the theme switch and the account at the
-            right, on the page colour. A hairline appears under it once the page scrolls
-            beneath. */}
         <header
           data-scrolled={scrolled || undefined}
-          className="sticky top-0 z-20 border-b border-transparent bg-background/90 backdrop-blur-sm transition-colors duration-200 motion-reduce:transition-none data-scrolled:border-border lg:-mt-3 lg:pt-3"
+          className="sticky top-0 z-20 border-b border-transparent bg-background/90 backdrop-blur-sm transition-colors duration-200 motion-reduce:transition-none data-scrolled:border-border"
         >
-          <div className="flex h-16 w-full items-center justify-between gap-3 px-4 lg:h-[4.25rem] lg:px-2">
+          <div className="flex h-16 w-full items-center justify-between gap-3 px-4 lg:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Button
                 variant="outline"
@@ -604,8 +456,28 @@ export function AppShell({
           tabIndex={-1}
           className="portal-main flex-1 bg-background outline-none"
         >
-          <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-10 lg:px-2 lg:pt-4">
-            {children}
+          <div className="portal-page mx-auto w-full max-w-7xl space-y-6 px-4 pt-6 pb-20 lg:px-6 lg:pt-6">
+            {dbError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
+                <span>{dbError}</span>
+                <Button size="sm" variant="outline" onClick={() => refreshData()}>
+                  Retry
+                </Button>
+              </div>
+            )}
+            {loadingData ? (
+              <div
+                role="status"
+                className="py-12 text-center text-sm text-muted-foreground"
+              >
+                Loading records from Supabase…
+              </div>
+            ) : (
+              children
+            )}
           </div>
         </main>
       </div>

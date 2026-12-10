@@ -81,6 +81,145 @@
     border-start-end-radius: var(--radius);
     border-end-end-radius: var(--radius);
   }
+
+  /* Below 768px, dense data tables stack each body row as a card so key columns
+     (Claim, Review, Term status, Revoke, threshold inputs, Audit summary) never fall
+     off-screen horizontally. Priority order inside each card:
+       1. Primary identifier (name / batch / school / timestamp)
+       2. Status badge
+       3. Action buttons (comfortable touch height)
+       4. Remaining columns as label + value pairs from thead */
+  @media (max-width: 767px) {
+    [data-slot='table-container'] {
+      overflow-x: visible;
+    }
+    [data-slot='table'],
+    [data-slot='table-body'] {
+      display: block;
+      width: 100%;
+    }
+    .card-flush table {
+      border-spacing: 0;
+    }
+    [data-slot='table-header'] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border-width: 0;
+    }
+    [data-slot='table-body'] > [data-slot='table-row']:not([data-mobile-span='true']) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.875rem 1rem;
+      margin-bottom: 0.625rem;
+      border-radius: var(--radius);
+      border-bottom-width: 0;
+      background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true']):last-child {
+      margin-bottom: 0;
+    }
+    [data-slot='table-body'] > [data-slot='table-row'][data-state='selected'] {
+      background-color: var(--accent);
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'] {
+      display: flex;
+      width: 100%;
+      padding: 0;
+      border-radius: 0;
+      background-color: transparent;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='primary'] {
+      order: 1;
+      flex-direction: column;
+      gap: 0.125rem;
+      font-size: 0.9375rem;
+      font-weight: 600;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='status'] {
+      order: 2;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='status']::before {
+      content: attr(data-label);
+      color: var(--muted-foreground);
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='action'] {
+      order: 3;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      padding-top: 0.25rem;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='action']
+      :is(button, a) {
+      min-height: 2.5rem;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='detail'] {
+      order: 4;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.375rem;
+      border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='detail']::before {
+      content: attr(data-label);
+      color: var(--muted-foreground);
+      font-size: 0.75rem;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='detail'][data-mobile-stack='true'] {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+    [data-slot='table-body']
+      > [data-slot='table-row']:not([data-mobile-span='true'])
+      > [data-slot='table-cell'][data-mobile-role='detail']:empty {
+      display: none;
+    }
+  }
+
+  /* Extra bottom clearance when the prototype's floating Phone/Tablet/Desktop switcher
+     is mounted, so it never covers page actions or closing CTAs. */
+  :root[data-viewport-switcher='active'] body {
+    padding-bottom: 4.5rem;
+  }
 }
 
 :root {

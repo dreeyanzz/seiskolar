@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Banknote,
   CalendarClock,
+  ExternalLink,
   FileCheck2,
   ArrowRight,
   CheckCircle2,
@@ -11,18 +12,22 @@ import {
   Clock3,
   Clock,
   FileText,
+  KeyRound,
   Maximize2,
   Plus,
   RotateCcw,
   Trash2,
   Upload,
+  User,
 } from 'lucide-react'
 import { cn } from 'cn'
 import { useStore } from '../context/StoreContext.jsx'
+import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { GradesDocument } from '../components/GradesDocument.jsx'
 import {
   Breadcrumbs,
   FeatureCard,
+  FilterChips,
   PageHeader,
   PageTab,
   PageTabsList,
@@ -32,6 +37,7 @@ import {
 } from '../components/ui-helpers.tsx'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import {
   Card,
   CardContent,
@@ -71,11 +77,47 @@ function PassesBadge({ passes }: { passes: boolean | null }) {
   )
 }
 
+function isDeadlineUrgent(daysLeftText?: string): boolean {
+  if (!daysLeftText) return false
+  const lower = daysLeftText.toLowerCase()
+  if (lower.includes('past') || lower.includes('overdue') || lower.includes('today')) {
+    return true
+  }
+  const match = lower.match(/(\d+)\s*day/)
+  return match ? Number(match[1]) <= 3 : false
+}
+
 export function ScholarDashboard() {
-  const { data, navigate, activeRole } = useStore()
-  const release = scholarRelease(data)
-  const beaFilings = data.filings.filter((f) => f.scholarId === 's-bea')
-  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
+  const { data, navigate, activeRole, session } = useStore()
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
+  const mySchoolId = myScholar?.schoolId || 'citu'
+  const release = scholarRelease(data, myScholarId)
+
+  const schoolTerms = data.terms.filter(
+    (t: any) =>
+      t.schoolId === mySchoolId &&
+      (t.id === 'citu-2026-1' ||
+        t.id === 'citu-2025-2' ||
+        data.filings.some((f: any) => f.scholarId === myScholarId && f.term === t.name)),
+  )
+  const [selectedTermId, setSelectedTermId] = useState(
+    () =>
+      schoolTerms.find((t: any) => t.id === 'citu-2026-1')?.id ||
+      schoolTerms[0]?.id ||
+      'citu-2026-1',
+  )
+  const term =
+    schoolTerms.find((t: any) => t.id === selectedTermId) ||
+    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    data.terms[0]
+
+  const beaFilings = data.filings.filter(
+    (f: any) => f.scholarId === myScholarId && (!term || f.term === term.name),
+  )
   const regReq = data.requirementNames.reg
   const gradesReq = data.requirementNames.grades
 
@@ -89,13 +131,21 @@ export function ScholarDashboard() {
   const verifiedCount = mandatoryItems.filter((f) => f.state === 'verified').length
   const returnedFiling = enabledItems.find((f) => f.state === 'returned')
   const allCleared = mandatoryItems.length > 0 && verifiedCount === mandatoryItems.length
-  const returnedMandatory = mandatoryItems.filter((f) => f.state === 'returned').length
   const returnedName = returnedFiling
     ? data.requirementNames[returnedFiling.requirementKey]?.schoolName
     : ''
   const fixReturned = returnedFiling
-    ? () => navigate('scholar-requirement', { req: returnedFiling.requirementKey })
+    ? () =>
+        navigate('scholar-requirement', {
+          req: returnedFiling.requirementKey,
+          term: term?.name,
+        })
     : undefined
+  const progressPct =
+    mandatoryItems.length > 0
+      ? Math.round((verifiedCount / mandatoryItems.length) * 100)
+      : 0
+  const deadlineUrgent = !allCleared && isDeadlineUrgent(term?.daysLeftText)
 
   // The title names the term, the period the screen is about; the greeting by the time of
   // day and the person's first name is the quiet line above it. The greeting was the title
@@ -142,35 +192,56 @@ export function ScholarDashboard() {
       <PageHeader
         eyebrow={`${greeting}, ${firstName}`}
         title={term?.name || '1st Semester, AY 2026–2027'}
-        description="RA 7687 · Award batch 2024 · BS Computer Science, 3rd year"
+        description={`${myScholar?.scholarshipType || 'RA 7687'} · Award batch ${myScholar?.awardYear || '2024'} · ${myScholar?.programme || 'BS Computer Science'}, ${myScholar?.yearLevel || '3rd year'}`}
         actions={
-          <>
-            <Button variant="outline" onClick={() => navigate('scholar-status')}>
-              Open Status
-            </Button>
-            {fixReturned && (
-              <Button onClick={fixReturned} className="gap-1.5">
-                Fix your {returnedName}
-                <ArrowRight className="size-4" />
-              </Button>
-            )}
-          </>
+          <Button variant="outline" onClick={() => navigate('scholar-status')}>
+            Open Status
+          </Button>
         }
       />
 
-      {/* The reel's first row: a wide card beside a narrower one. Here the wide one is the
-          term's filings and the narrow one the dark feature card. On phones the feature
-          card comes first, since it says where things stand. */}
+      {schoolTerms.length > 1 && (
+        <FilterChips
+          label="Academic term"
+          value={term?.id || selectedTermId}
+          onChange={setSelectedTermId}
+          options={schoolTerms.map((t: any) => ({ value: t.id, label: t.name }))}
+        />
+      )}
+
+      {/* Primary row: the checklist beside the actionable feature card. When a document
+          came back, the feature card wears amber, previews the returned copy, and acts
+          as the single primary call to action. */}
       <div className="portal-stagger grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         {feature && (
           <FeatureCard
             className="lg:col-start-3 lg:row-start-1"
+            tone={allCleared ? 'success' : returnedFiling ? 'warning' : 'primary'}
             tag={feature.tag}
             tagIcon={allCleared ? CircleCheck : returnedFiling ? RotateCcw : Clock3}
             meta={`Deadline ${term.deadline}`}
             title={feature.title}
+            action={
+              fixReturned
+                ? { label: `Fix and refile ${returnedName}`, onClick: fixReturned }
+                : undefined
+            }
+            media={
+              returnedFiling ? (
+                <div className="hidden w-20 overflow-hidden rounded-lg border border-white/25 bg-white shadow-sm sm:block">
+                  <GradesDocument
+                    kind={returnedFiling.docKind || 'grades-cut'}
+                    lines={returnedFiling.gradeLines || []}
+                  />
+                </div>
+              ) : undefined
+            }
           >
-            {feature.body}
+            {returnedFiling?.returnRemarks ? (
+              <p className="line-clamp-3">“{returnedFiling.returnRemarks}”</p>
+            ) : (
+              feature.body
+            )}
           </FeatureCard>
         )}
         <Card
@@ -185,138 +256,217 @@ export function ScholarDashboard() {
               Select a requirement to upload a file or read why it came back
             </CardDescription>
           </CardHeader>
-          {/* Each requirement is a tile with its icon in a quiet circle. The circle was in
-              the portal's dark colour with the accent; the unslop pass keeps the accent for
-              the sidebar and the feature card, so it is neutral here. */}
           <CardContent className="space-y-3">
-            {enabledItems.map((filing) => {
-              const names = filing.requirementKey === 'reg' ? regReq : gradesReq
-              const isMandatory =
-                term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
-              const extra =
-                filing.state === 'returned' && filing.returnReason
-                  ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
-                  : filing.state === 'submitted'
-                    ? `Filed ${filing.filedDate}`
-                    : filing.state === 'under_review'
-                      ? `Under review by ${filing.claimedBy}`
-                      : null
-              return (
-                <button
-                  key={filing.id}
-                  type="button"
-                  onClick={() =>
-                    navigate('scholar-requirement', {
-                      req: filing.requirementKey,
-                    })
-                  }
-                  className="flex w-full items-center gap-4 rounded-lg bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border sm:flex"
+            {enabledItems.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No filings recorded for this term yet.
+              </p>
+            ) : (
+              enabledItems.map((filing) => {
+                const names = filing.requirementKey === 'reg' ? regReq : gradesReq
+                const isMandatory =
+                  term?.checklist?.[filing.requirementKey]?.mandatory ?? filing.mandatory
+                const extra =
+                  filing.state === 'returned' && filing.returnReason
+                    ? `Returned ${filing.returnDateShort || '20 Sep'}: ${filing.returnReason.toLowerCase()}`
+                    : filing.state === 'submitted'
+                      ? `Filed ${filing.filedDate}`
+                      : filing.state === 'under_review'
+                        ? `Under review by ${filing.claimedBy}`
+                        : null
+                return (
+                  <button
+                    key={filing.id}
+                    type="button"
+                    onClick={() =>
+                      navigate('scholar-requirement', {
+                        req: filing.requirementKey,
+                        term: term?.name,
+                      })
+                    }
+                    className="flex w-full items-center gap-4 rounded-lg bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted"
                   >
-                    <FileText className="size-[1.125rem]" />
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm font-semibold text-foreground">
-                      {names.schoolName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      DOST calls it the {names.dostName} ·{' '}
-                      {isMandatory ? 'Mandatory' : 'Optional'}
-                      {extra ? ` · ${extra}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <StatusBadge status={filing.state} />
-                    <ChevronRight className="size-4 text-muted-foreground" />
-                  </div>
-                </button>
-              )
-            })}
+                    <span
+                      aria-hidden="true"
+                      className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border sm:flex"
+                    >
+                      <FileText className="size-[1.125rem]" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-sm font-semibold text-foreground">
+                        {names.schoolName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        DOST calls it the {names.dostName} ·{' '}
+                        {isMandatory ? 'Mandatory' : 'Optional'}
+                        {extra ? ` · ${extra}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <StatusBadge status={filing.state} />
+                      <ChevronRight className="size-4 text-muted-foreground" />
+                    </div>
+                  </button>
+                )
+              })
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* The reel's row of four statistic cards, which come in one after another and count
-          up. Each figure is counted from the same filings, term and release the rest of the
-          screen shows, so they never disagree; none is new information. Each is a label, a
-          figure and a line saying what it compares to; the icons and the tally of dots
-          went in the unslop pass. */}
-      <div className="portal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
-        <StatCard
-          label="Mandatory documents verified"
-          icon={FileCheck2}
-          value={verifiedCount}
-          hint={
-            allCleared
-              ? `All ${mandatoryItems.length} verified · cleared for this term`
-              : `of ${mandatoryItems.length} required · not cleared yet`
-          }
-        />
-        <StatCard
-          label="Returned for correction"
-          icon={RotateCcw}
-          value={returnedMandatory}
-          hint={
-            returnedFiling
-              ? `Your ${returnedName}: fix it and file it again`
-              : 'Nothing has come back'
-          }
-        />
-        <StatCard
-          label="Filing deadline"
-          icon={CalendarClock}
-          value={deadlineDay || 'Not set'}
-          hint={
-            term?.deadline
-              ? term.daysLeftText || term.deadline
-              : 'The Regional Office has not set one yet'
-          }
-        />
-        {/* Where the stipend is: the same step the Status screen marks as current
-            (scholarRelease), so home and Status never disagree. No step predicts a date. */}
-        <StatCard
-          label={
-            // The title already names the term, so the label names it only when the
-            // stipend in question is for a different one.
-            !release.batchCurrent?.term || release.batchCurrent.term === term?.name
-              ? 'Your stipend'
-              : `Your stipend, ${release.batchCurrent.term}`
-          }
-          value={release.statusLabel}
-          icon={Banknote}
-          hint={release.current.when}
-        />
-      </div>
+      {/* One compact progress line replaces four repetitive stat cards: document
+          clearance progress, deadline urgency, and stipend state in one calm strip. */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:items-center">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-medium">Term clearance</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {verifiedCount} of {mandatoryItems.length} mandatory verified
+                </span>
+              </div>
+              <Progress
+                value={progressPct}
+                aria-label="Mandatory documents verified"
+                className="h-2"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 md:border-l md:pl-5">
+              <CalendarClock
+                className={cn(
+                  'size-4 shrink-0',
+                  deadlineUrgent ? 'text-destructive' : 'text-muted-foreground',
+                )}
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Filing deadline</p>
+                <p className="text-sm font-semibold">
+                  {deadlineDay || 'Not set'}
+                  {term?.daysLeftText && (
+                    <span
+                      className={cn(
+                        'ml-2 text-xs font-medium',
+                        deadlineUrgent
+                          ? 'rounded bg-destructive/10 px-1.5 py-0.5 text-destructive'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {term.daysLeftText}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 md:border-l md:pl-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <Banknote
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Your stipend</p>
+                  <p className="truncate text-sm font-semibold">{release.statusLabel}</p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => navigate('scholar-status')}
+              >
+                Details
+                <ChevronRight className="ml-1 size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
 
 export function ScholarRequirement() {
-  const { data, route, navigate, submitFiling, showToast } = useStore()
+  const {
+    data,
+    route,
+    navigate,
+    submitFiling,
+    showToast,
+    getDocumentUrl,
+    syncing,
+    session,
+  } = useStore()
   const reqKey = route.params.req === 'reg' ? 'reg' : 'grades'
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
+  const mySchoolId = myScholar?.schoolId || 'citu'
+  const requestedTerm = route.params.term
   const filing =
-    data.filings.find((f) => f.scholarId === 's-bea' && f.requirementKey === reqKey) ||
+    (requestedTerm &&
+      data.filings.find(
+        (f: any) =>
+          f.scholarId === myScholarId &&
+          f.requirementKey === reqKey &&
+          f.term === requestedTerm,
+      )) ||
+    data.filings.find(
+      (f: any) =>
+        f.scholarId === myScholarId &&
+        f.requirementKey === reqKey &&
+        f.term === '1st Semester, AY 2026–2027',
+    ) ||
+    data.filings.find(
+      (f: any) => f.scholarId === myScholarId && f.requirementKey === reqKey,
+    ) ||
+    data.filings.find((f: any) => f.requirementKey === reqKey) ||
     data.filings[1]
   const names = data.requirementNames[reqKey]
-  const citu = data.schools.find((s) => s.id === 'citu') || data.schools[0]
+  const citu = data.schools.find((s: any) => s.id === mySchoolId) || data.schools[0]
 
-  const [lines, setLines] = useState(() => filing.gradeLines.map((l) => ({ ...l })))
+  const [lines, setLines] = useState(() => filing.gradeLines.map((l: any) => ({ ...l })))
   const [selectedFile, setSelectedFile] = useState<{
     name: string
     sizeLabel: string
+    fileObj?: File
   } | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  // formError is shown next to "File it" (where the scholar is when it happens);
-  // fileError is shown under the drop zone (where the file was chosen).
   const [formError, setFormError] = useState('')
   const [fileError, setFileError] = useState('')
-  // After a failed "File it", the subject lines that stop it are marked on the field.
   const [attempted, setAttempted] = useState(false)
+  const [openingFile, setOpeningFile] = useState(false)
+  const [storedPreviewUrl, setStoredPreviewUrl] = useState<string | null>(null)
+  const [justFiled, setJustFiled] = useState(false)
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const term = data.terms.find((t) => t.id === 'citu-2026-1') || data.terms[0]
+
+  useEffect(() => {
+    let active = true
+    if (!filing?.storagePath) {
+      setStoredPreviewUrl(null)
+      return
+    }
+    getDocumentUrl(filing.storagePath).then((url) => {
+      if (active) setStoredPreviewUrl(url || null)
+    })
+    return () => {
+      active = false
+    }
+  }, [filing?.storagePath, getDocumentUrl])
+  const term =
+    data.terms.find((t: any) => t.schoolId === mySchoolId && t.name === filing.term) ||
+    data.terms.find((t: any) => t.id === 'citu-2026-1') ||
+    data.terms[0]
+
+  const isDirty =
+    Boolean(selectedFile) ||
+    JSON.stringify(lines) !== JSON.stringify(filing.gradeLines || [])
 
   const lowest = parseFloat(citu.gradingLowest) || 1.0
   const highest = parseFloat(citu.gradingHighest) || 5.0
@@ -382,6 +532,7 @@ export function ScholarRequirement() {
     setSelectedFile({
       name: file.name,
       sizeLabel: `${file.name.split('.').pop()?.toUpperCase()} · ${mb} MB`,
+      fileObj: file,
     })
   }
 
@@ -415,9 +566,7 @@ export function ScholarRequirement() {
     }, 0)
   }
 
-  const handleSubmitFiling = () => {
-    // A filing is a file: "File it" never files without a newly chosen scan, so a
-    // returned copy can't be "fixed" by filing nothing new.
+  const handleSubmitFiling = async () => {
     if (!selectedFile) {
       setFormError(
         'Choose the scan to file first: drop it in "The file" above, or use the sample scan.',
@@ -443,14 +592,30 @@ export function ScholarRequirement() {
     }
     setFormError('')
     setAttempted(false)
-    submitFiling({
+    const res = await submitFiling({
       filingId: filing.id,
       fileName: selectedFile.name,
       fileSize: selectedFile.sizeLabel,
+      fileObj: selectedFile.fileObj,
       gradeLines: lines,
     })
-    // The next "File it" needs another new scan.
-    setSelectedFile(null)
+    if (res?.ok !== false) {
+      setSelectedFile(null)
+      setJustFiled(true)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  const openStoredDocument = async () => {
+    if (!filing.storagePath) return
+    setOpeningFile(true)
+    const url = await getDocumentUrl(filing.storagePath)
+    setOpeningFile(false)
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } else {
+      showToast('Could not generate a signed link for this file.', 'error')
+    }
   }
 
   // Lines that can't count toward the weighted average yet (missing or out-of-scale).
@@ -467,7 +632,7 @@ export function ScholarRequirement() {
           <Breadcrumbs
             items={[
               { label: 'Home', onClick: () => navigate('scholar-dashboard') },
-              { label: '1st Semester, AY 2026–2027' },
+              { label: filing.term || term?.name || '1st Semester, AY 2026–2027' },
               { label: names.schoolName },
             ]}
           />
@@ -525,18 +690,75 @@ export function ScholarRequirement() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
-          {filing.state === 'returned' && (
-            <Alert variant="destructive">
-              <AlertTriangle className="size-4" />
-              <AlertTitle>
-                Returned on {filing.returnDate || '20 September'}:{' '}
-                {(filing.returnReason || 'illegible').toLowerCase()}
-              </AlertTitle>
-              <AlertDescription>
-                {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}File a corrected
-                copy. Your earlier copy stays on record.
+          {justFiled && (
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
+              <AlertTitle>Filed — waiting for DOST-VII to check</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  Your new copy is on record (earlier versions stay saved). Once DOST-VII
+                  claims and verifies every mandatory document, you are cleared for the
+                  next release batch.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => navigate('scholar-dashboard')}
+                  >
+                    Back to Home
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate('scholar-status')}
+                  >
+                    View stipend status
+                  </Button>
+                </div>
               </AlertDescription>
             </Alert>
+          )}
+
+          {filing.state === 'returned' && (
+            <div className="space-y-3">
+              <Alert variant="destructive">
+                <AlertTriangle className="size-4" />
+                <AlertTitle>
+                  Returned on {filing.returnDate || '20 September'}:{' '}
+                  {(filing.returnReason || 'illegible').toLowerCase()}
+                </AlertTitle>
+                <AlertDescription>
+                  {filing.returnRemarks ? `“${filing.returnRemarks}” ` : ''}File a
+                  corrected copy. Your earlier copy stays on record.
+                </AlertDescription>
+              </Alert>
+              {/* On phones, show what was wrong right beside the return remark instead
+                  of 2,000px down in the desktop aside. */}
+              {!selectedFile && (
+                <Card className="lg:hidden">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">
+                      Returned copy ({filing.fileName})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="max-h-56 overflow-hidden rounded-lg border bg-muted">
+                      {storedPreviewUrl ? (
+                        <img
+                          src={storedPreviewUrl}
+                          alt={filing.fileName}
+                          className="h-auto w-full object-contain"
+                        />
+                      ) : (
+                        <GradesDocument kind={filing.docKind} lines={lines} />
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
 
           {filing.state === 'submitted' && (
@@ -916,7 +1138,10 @@ export function ScholarRequirement() {
               scholar scrolls the long requirement page, so "File it" and anything that
               stopped it are always in reach. On wider screens it sits in the flow. */}
           {canEdit && (
-            <div className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:bg-background/95 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:backdrop-blur">
+            <div
+              data-sticky-actions
+              className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:bg-background/95 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:backdrop-blur"
+            >
               {formError && (
                 <Alert variant="destructive" role="alert">
                   <AlertTriangle className="size-4" />
@@ -928,17 +1153,34 @@ export function ScholarRequirement() {
                 <Button
                   type="button"
                   className="max-sm:flex-1"
+                  disabled={syncing}
                   onClick={handleSubmitFiling}
                 >
-                  File it
+                  {syncing ? 'Uploading and filing…' : 'File it'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate('scholar-dashboard')}
-                >
-                  Cancel
-                </Button>
+                {isDirty ? (
+                  <ConfirmAction
+                    open={confirmCancelOpen}
+                    onOpenChange={setConfirmCancelOpen}
+                    title="Discard your unsaved changes?"
+                    description="Your edited grade lines and chosen file have not been filed yet. Leaving this page will discard them."
+                    confirmLabel="Discard changes"
+                    destructive
+                    onConfirm={() => navigate('scholar-dashboard')}
+                  >
+                    <Button type="button" variant="outline">
+                      Cancel
+                    </Button>
+                  </ConfirmAction>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate('scholar-dashboard')}
+                  >
+                    Cancel
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -981,51 +1223,81 @@ export function ScholarRequirement() {
                     {selectedFile ? selectedFile.sizeLabel : filing.fileSize}
                   </CardDescription>
                 </div>
-                <Dialog>
-                  <DialogTrigger asChild>
+                <div className="flex items-center gap-1">
+                  {filing.storagePath && (
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title="Expand scan"
-                      aria-label="Expand scan"
+                      disabled={openingFile || syncing}
+                      title="Open uploaded file"
+                      aria-label="Open uploaded file"
+                      onClick={openStoredDocument}
                     >
-                      <Maximize2 className="size-3.5" />
+                      <ExternalLink className="size-3.5" />
                     </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                      <DialogTitle>
-                        {selectedFile ? selectedFile.name : filing.fileName}
-                      </DialogTitle>
-                    </DialogHeader>
-                    <div className="overflow-hidden rounded-lg border bg-muted">
-                      <GradesDocument
-                        kind={
-                          selectedFile
-                            ? reqKey === 'grades'
-                              ? 'grades'
-                              : 'registration'
-                            : filing.docKind
-                        }
-                        lines={lines}
-                      />
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                  )}
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        title="Expand scan"
+                        aria-label="Expand scan"
+                      >
+                        <Maximize2 className="size-3.5" />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl">
+                      <DialogHeader>
+                        <DialogTitle>
+                          {selectedFile ? selectedFile.name : filing.fileName}
+                        </DialogTitle>
+                      </DialogHeader>
+                      <div className="overflow-hidden rounded-lg border bg-muted">
+                        {!selectedFile && storedPreviewUrl ? (
+                          <img
+                            src={storedPreviewUrl}
+                            alt={filing.fileName}
+                            className="h-auto w-full object-contain"
+                          />
+                        ) : (
+                          <GradesDocument
+                            kind={
+                              selectedFile
+                                ? reqKey === 'grades'
+                                  ? 'grades'
+                                  : 'registration'
+                                : filing.docKind
+                            }
+                            lines={lines}
+                          />
+                        )}
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-hidden rounded-lg border bg-muted">
-                <GradesDocument
-                  kind={
-                    selectedFile
-                      ? reqKey === 'grades'
-                        ? 'grades'
-                        : 'registration'
-                      : filing.docKind
-                  }
-                  lines={lines}
-                />
+                {!selectedFile && storedPreviewUrl ? (
+                  <img
+                    src={storedPreviewUrl}
+                    alt={filing.fileName}
+                    className="h-auto w-full object-contain"
+                  />
+                ) : (
+                  <GradesDocument
+                    kind={
+                      selectedFile
+                        ? reqKey === 'grades'
+                          ? 'grades'
+                          : 'registration'
+                        : filing.docKind
+                    }
+                    lines={lines}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
@@ -1039,14 +1311,14 @@ export function ScholarRequirement() {
 // role sees: her filings (cleared only when every mandatory one is verified), the current
 // DOST-VII batch, and CIT-U's tuition remittance. Used by Status and by the dashboard, so
 // the two never disagree. No step predicts a date (FR-REL-003).
-function scholarRelease(data) {
+function scholarRelease(data, scholarId = 's-bea') {
   const batchCurrent =
     data.releaseBatches.find((b) => b.id === 'VII-2026-014') || data.releaseBatches[0]
-  const beaInBatch = batchCurrent?.scholars.find((s) => s.id === 's-bea')
+  const beaInBatch = batchCurrent?.scholars.find((s) => s.id === scholarId)
   const remittanceCurrent = data.remittances.find((r) => r.id === '2026-09-0412')
-  const beaTuition = remittanceCurrent?.scholars.find((s) => s.id === 's-bea')
+  const beaTuition = remittanceCurrent?.scholars.find((s) => s.id === scholarId)
 
-  const mandatory = data.filings.filter((f) => f.scholarId === 's-bea' && f.mandatory)
+  const mandatory = data.filings.filter((f) => f.scholarId === scholarId && f.mandatory)
   const cleared = mandatory.length > 0 && mandatory.every((f) => f.state === 'verified')
   const returned = mandatory.find((f) => f.state === 'returned')
   const returnedName = returned
@@ -1156,7 +1428,12 @@ function scholarRelease(data) {
 }
 
 export function ScholarStatus() {
-  const { data } = useStore()
+  const { data, session } = useStore()
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+  const myScholarId = myScholar?.id || 's-bea'
   const {
     batchCurrent,
     beaInBatch,
@@ -1165,8 +1442,21 @@ export function ScholarStatus() {
     statusLabel: batchStatusLabel,
     steps: releaseSteps,
     tuitionSteps,
-  } = scholarRelease(data)
+  } = scholarRelease(data, myScholarId)
   const [tab, setTab] = useState('term')
+
+  // Earlier released batches from the database for this scholar (never hard-coded).
+  const earlierReleases = data.releaseBatches
+    .filter(
+      (b: any) =>
+        b.status === 'released' &&
+        (b.scholars || []).some((s: any) => s.id === myScholarId && !s.removed),
+    )
+    .map((b: any) => ({
+      batch: b,
+      entry: (b.scholars || []).find((s: any) => s.id === myScholarId && !s.removed),
+    }))
+  const latestRelease = earlierReleases[0] || null
 
   // The figures across the top of "This term", as the reel's Growth page leads with four.
   // Each one repeats what a card below says in full, so none is new information.
@@ -1187,7 +1477,7 @@ export function ScholarStatus() {
       <Tabs value={tab} onValueChange={setTab} className="gap-6">
         <PageTabsList aria-label="Which term">
           <PageTab value="term">This term</PageTab>
-          <PageTab value="earlier" count={1}>
+          <PageTab value="earlier" count={earlierReleases.length}>
             Earlier terms
           </PageTab>
         </PageTabsList>
@@ -1221,8 +1511,20 @@ export function ScholarStatus() {
             />
             <StatCard
               label="Last release"
-              value="14 Jul"
-              hint="2nd Semester, AY 2025–2026 · ₱50,000"
+              value={
+                latestRelease?.batch?.releasedDate
+                  ? latestRelease.batch.releasedDate
+                      .split(' ')
+                      .slice(0, 2)
+                      .map((p: string, i: number) => (i === 1 ? p.slice(0, 3) : p))
+                      .join(' ')
+                  : 'None yet'
+              }
+              hint={
+                latestRelease
+                  ? `${latestRelease.batch.term} · ${latestRelease.entry?.amount || ''}`
+                  : 'No released batches on record'
+              }
             />
           </div>
 
@@ -1323,58 +1625,251 @@ export function ScholarStatus() {
         </TabsContent>
 
         <TabsContent value="earlier" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle>Release for 2nd Semester, AY 2025–2026</CardTitle>
-                  <CardDescription>
-                    Monthly living allowance; Learning materials and connectivity
-                  </CardDescription>
-                </div>
-                <StatusBadge status="released" />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Released by Central Office on 14 July 2026. LandBank credits your account
-                after this; SEIskolar can't see that step.
-              </p>
-              <div className="card-flush overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Benefit</TableHead>
-                      <TableHead className="text-right">Requested</TableHead>
-                      <TableHead className="text-right">Released</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell>Monthly living allowance</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱40,000
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱40,000
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell>Learning materials and connectivity</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱10,000
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        ₱10,000
-                      </TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          {earlierReleases.length === 0 ? (
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                No earlier releases recorded for your account yet.
+              </CardContent>
+            </Card>
+          ) : (
+            earlierReleases.map(({ batch: relBatch, entry }) => (
+              <Card key={relBatch.id}>
+                <CardHeader>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <CardTitle>Release for {relBatch.term}</CardTitle>
+                      <CardDescription>
+                        {(relBatch.benefits || []).join('; ')}
+                      </CardDescription>
+                    </div>
+                    <StatusBadge status="released" />
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Released by Central Office on {relBatch.releasedDate}. LandBank
+                    credits your account after this; SEIskolar can't see that step.
+                  </p>
+                  <div className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3 text-sm">
+                    <span className="font-medium">
+                      Batch <span className="font-mono">{relBatch.id}</span> ·{' '}
+                      {(relBatch.benefits || []).join(', ')}
+                    </span>
+                    <span className="font-display text-base font-semibold tabular-nums">
+                      {entry?.amount || '—'}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+// Scholar Profile, Contact Details & Security (SRS §2.2 & StudentAid / GOV.UK standards).
+export function ScholarAccount() {
+  const { data, session, activeRole, updateOwnProfile, updateOwnPassword, syncing } =
+    useStore()
+  const myScholar =
+    data.scholars.find(
+      (s: any) => s.email?.toLowerCase() === (session?.email || '').toLowerCase(),
+    ) || data.scholars.find((s: any) => s.id === 's-bea')
+
+  const [fullName, setFullName] = useState(activeRole?.who || session?.who || '')
+  const [phone, setPhone] = useState(session?.phone || '')
+  const [profileErr, setProfileErr] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwErr, setPwErr] = useState('')
+  const [savingPw, setSavingPw] = useState(false)
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!fullName.trim()) {
+      setProfileErr('Enter your full name.')
+      return
+    }
+    setProfileErr('')
+    setSavingProfile(true)
+    await updateOwnProfile({ fullName, phone })
+    setSavingProfile(false)
+  }
+
+  const handleSavePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (newPassword.length < 8) {
+      setPwErr('Password must be at least 8 characters long.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwErr('Passwords do not match.')
+      return
+    }
+    setPwErr('')
+    setSavingPw(true)
+    const res = await updateOwnPassword(newPassword)
+    setSavingPw(false)
+    if (res?.ok) {
+      setNewPassword('')
+      setConfirmPassword('')
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Scholar account"
+        title="Profile & security"
+        description="Update your contact details or change your password. Scholarship details are maintained by your DOST Regional Office."
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <User className="size-4 text-primary-text" aria-hidden="true" />
+              Scholarship record
+            </CardTitle>
+            <CardDescription>Read-only official award details</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Scholar number</span>
+              <span className="font-mono font-medium">
+                {myScholar?.scholarNumber || '2024-07-00001'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">School</span>
+              <span className="font-medium">{myScholar?.school || 'CIT-U'}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Programme</span>
+              <span className="text-right font-medium">
+                {myScholar?.programme || 'BS Computer Science'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Scholarship type</span>
+              <span className="font-medium">
+                {myScholar?.scholarshipType || 'RA 7687'} ·{' '}
+                {myScholar?.awardYear || '2024'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground">Year level</span>
+              <span className="font-medium">{myScholar?.yearLevel || '3rd year'}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Contact details</CardTitle>
+            <CardDescription>Saved directly to your Supabase profile</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSaveProfile} noValidate>
+              {profileErr && (
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangle className="size-4" />
+                  <AlertDescription>{profileErr}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-email">Email (read-only)</Label>
+                <Input
+                  id="acct-email"
+                  value={activeRole?.email || session?.email || ''}
+                  readOnly
+                  className="bg-muted text-muted-foreground"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-name">Full name</Label>
+                <Input
+                  id="acct-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-phone">Mobile number</Label>
+                <Input
+                  id="acct-phone"
+                  type="tel"
+                  placeholder="09XX XXX XXXX"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={savingProfile || syncing}
+              >
+                {savingProfile ? 'Saving…' : 'Save contact details'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="size-4 text-primary-text" aria-hidden="true" />
+              Change password
+            </CardTitle>
+            <CardDescription>Updates your Supabase sign-in credentials</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSavePassword} noValidate>
+              {pwErr && (
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangle className="size-4" />
+                  <AlertDescription>{pwErr}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-new-pw">New password</Label>
+                <Input
+                  id="acct-new-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value)
+                    if (pwErr) setPwErr('')
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="acct-confirm-pw">Confirm new password</Label>
+                <Input
+                  id="acct-confirm-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Re-enter your new password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    if (pwErr) setPwErr('')
+                  }}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={savingPw || syncing}>
+                {savingPw ? 'Updating password…' : 'Update password'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
