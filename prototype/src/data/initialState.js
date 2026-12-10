@@ -66,6 +66,7 @@ export const ROLES = {
       ['central-benefits', 'Benefits', 'award'],
       ['central-proposals', 'Proposals', 'filecheck'],
       ['central-thresholds', 'Thresholds', 'target'],
+      ['admin-regions', 'Regions', 'map'],
       ['admin-audit-log', 'Audit log', 'shield'],
     ],
   },

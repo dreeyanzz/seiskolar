@@ -261,6 +261,7 @@ function RouterView() {
       (meta.role === 'any' ||
         meta.role === activeRole.id ||
         (screenId === 'record-history' && activeRole.id === 'central') ||
+        (screenId === 'admin-regions' && activeRole.id === 'central') ||
         (screenId === 'admin-audit-log' && activeRole.id === 'central'))
 
     if (!allowed) {

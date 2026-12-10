@@ -457,7 +457,7 @@ export function AdminStaffAccounts() {
 }
 
 export function AdminRegions() {
-  const { data, createRegion, updateRegion, syncing } = useStore()
+  const { activeRole, data, createRegion, updateRegion, syncing } = useStore()
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [office, setOffice] = useState('')
@@ -502,7 +502,11 @@ export function AdminRegions() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="System administration"
+        eyebrow={
+          activeRole?.id === 'central'
+            ? 'DOST-SEI Central Office'
+            : 'System administration'
+        }
         title="Regions"
         description="Reference data: the regions, and the office that supervises each"
       />

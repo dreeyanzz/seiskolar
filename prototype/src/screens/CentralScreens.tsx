@@ -270,11 +270,17 @@ export function CentralHome() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Active regions &amp; schools</CardTitle>
-          <CardDescription>
-            Regional Offices supervising partner schools across the country
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Active regions &amp; schools</CardTitle>
+            <CardDescription>
+              Regional Offices supervising partner schools across the country
+            </CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => navigate('admin-regions')}>
+            Manage regions
+            <ArrowRight className="ml-1.5 size-3.5" aria-hidden="true" />
+          </Button>
         </CardHeader>
         <CardContent>
           <div className="card-flush overflow-x-auto">
